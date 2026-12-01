@@ -8,7 +8,7 @@ const Speech = (() => {
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   let recognizer = null;
   let wanted = false;      // true while the student wants the mic on
-  let failed = false;      // true after an error, so the error message is not replaced by "Stopped"
+  let failed = false;      // true after an error: the error already reported the mic time, so no "Stopped"
   let startedAt = 0;
   let finals = [];         // each finished phrase is one pause, so one line
   let handlers = {};
@@ -23,7 +23,7 @@ const Speech = (() => {
   function start(h) {
     handlers = h;
     if (!Recognition) {
-      handlers.onError("This browser has no built-in speech recognition (use Chrome or Edge for the microphone). Type or paste your text in the box instead.");
+      handlers.onError("This browser has no built-in speech recognition (Chrome, Edge and recent Safari have it). Type or paste your text in the box instead.", 0);
       return false;
     }
     finals = [];
@@ -52,7 +52,7 @@ const Speech = (() => {
       if (event.error === "no-speech" || event.error === "aborted") return; // silence: keep listening
       wanted = false;
       failed = true;
-      handlers.onError(MESSAGES[event.error] || `Speech recognition stopped (${event.error}). Type your text instead.`);
+      handlers.onError(MESSAGES[event.error] || `Speech recognition stopped (${event.error}). Type your text instead.`, (Date.now() - startedAt) / 1000);
     };
 
     // Chrome ends a session after a long silence. Restart it until the student presses Stop.

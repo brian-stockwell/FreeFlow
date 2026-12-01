@@ -136,6 +136,16 @@ textarea[readonly] { background: #fbfaff; }
 .row-actions { text-align: right; white-space: nowrap; }
 .row-actions button + button { margin-left: 6px; }
 
+/* ---------- Draft status (FR-12) and requirement tags ---------- */
+.steps { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0 0 18px; counter-reset: step; }
+.steps li { counter-increment: step; font-size: 13px; color: var(--muted); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 3px 12px 3px 8px; }
+.steps li::before { content: counter(step); display: inline-block; width: 18px; height: 18px; line-height: 18px; text-align: center; border-radius: 50%; background: var(--bg); margin-right: 6px; font-size: 11px; font-weight: 700; }
+.steps li[aria-current] { color: #fff; background: var(--accent); border-color: var(--accent); font-weight: 600; }
+.steps li[aria-current]::before { background: #fff; color: var(--accent); }
+.req-tag { font-size: 11px; font-weight: 700; color: var(--accent); background: var(--accent-soft); border-radius: 6px; padding: 1px 6px; vertical-align: middle; white-space: nowrap; }
+h2.sub { font-size: 16px; margin: 20px 0 10px; }
+.note-text, .doc td, .msg { overflow-wrap: anywhere; }
+
 /* ---------- Requirement footer on every screen ---------- */
 footer.req { margin-top: 36px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
 
@@ -144,6 +154,7 @@ footer.req { margin-top: 36px; padding-top: 12px; border-top: 1px solid var(--li
 .doc th, .doc td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
 .doc th { background: #fbfaff; color: var(--muted); font-weight: 600; }
 .doc td:first-child { white-space: nowrap; font-weight: 600; }
+.doc table.rules td:nth-child(3) { color: var(--muted); }
 .doc code { font-size: 13px; background: var(--accent-soft); padding: 1px 5px; border-radius: 5px; }
 .toc { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
 .toc a { font-size: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 3px 12px; text-decoration: none; }

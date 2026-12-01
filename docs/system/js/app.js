@@ -1,4 +1,4 @@
-// FreeFlow Web — the screens, plus DFD processes 3.0 Save Note, 4.0 Find and Export Notes,
+// FreeFlow Web — the screens, plus DFD processes 3.0 Save Note, 4.0 Find, Export and Delete Notes,
 // 5.0 Summarize Usage and 7.0 Manage Dictionary. Processes 1.0 (speech.js), 2.0 (cleanup.js)
 // and 6.0 (storage.js) live in their own files.
 
@@ -33,12 +33,11 @@ const render = {};
 function show(screen) {
   if (!SCREENS.includes(screen)) screen = "home";
   for (const name of SCREENS) $(`#${name}`).hidden = name !== screen;
-  document.querySelectorAll("[data-screen]").forEach((link) => {
-    if (link.closest("nav")) link.toggleAttribute("aria-current", link.dataset.screen === screen);
-  });
+  document.querySelectorAll("nav [data-screen]").forEach((link) => link.toggleAttribute("aria-current", link.dataset.screen === screen));
   if (render[screen]) render[screen]();
   window.scrollTo(0, 0);
 }
+
 // Links inside the end page (#how-req, #how-bpm, ...) open the end page and scroll to that part.
 function route() {
   const id = location.hash.slice(1);
@@ -58,10 +57,19 @@ const dictate = {
   title: $("#note-title"), titleCount: $("#title-count"), type: $("#note-type"),
   raw: $("#raw-text"), rawCount: $("#raw-count"), mic: $("#mic-button"), micLabel: $("#mic-label"),
   pill: $("#pill"), pillStatus: $("#pill-status"), timer: $("#pill-timer"),
-  cleanButton: $("#clean-button"), cleanedBox: $("#cleaned"), cleaned: $("#clean-text"),
-  cleanedCount: $("#clean-count"), changes: $("#changes"), msg: $("#dictate-msg"),
+  cleanButton: $("#clean-button"), clearButton: $("#clear-button"), saveButton: $("#save-button"),
+  cleanedBox: $("#cleaned"), cleaned: $("#clean-text"), cleanedCount: $("#clean-count"),
+  changes: $("#changes"), msg: $("#dictate-msg"), steps: $("#draft-steps"),
 };
-const draft = { base: "", spoken: false, micSeconds: 0, cleaned: null, listening: false, tick: null };
+// The draft being written. "session" changes on every mic start and every Clear, so late events
+// from an old microphone session are ignored instead of leaking into the next note.
+const draft = { base: "", spokenWords: 0, micSeconds: 0, cleaned: null, listening: false, tick: null, session: 0 };
+
+// Draft status (FR-12): Empty -> Raw -> Cleaned -> Saved, and back to Raw if the raw text changes.
+function setDraftStatus(status) {
+  dictate.steps.dataset.status = status;
+  dictate.steps.querySelectorAll("li").forEach((li) => li.toggleAttribute("aria-current", li.dataset.step === status));
+}
 
 function updateCounts() {
   dictate.titleCount.textContent = `${dictate.title.value.trim().length}/${Rules.MAX_TITLE}`;
@@ -69,13 +77,17 @@ function updateCounts() {
   dictate.cleanedCount.textContent = plural(countWords(dictate.cleaned.value), "word");
 }
 
+// Microphone status: Ready -> Listening -> Stopped, or Mic unavailable.
 function setPill(state) {
+  const listening = state === "listening";
   dictate.pill.dataset.state = state;
   dictate.pillStatus.textContent = { ready: "Ready", listening: "Listening…", stopped: "Stopped", off: "Mic unavailable" }[state];
-  dictate.micLabel.textContent = state === "listening" ? "Stop" : "Start dictating";
-  dictate.mic.setAttribute("aria-pressed", state === "listening");
-  dictate.raw.readOnly = state === "listening";
-  dictate.cleanButton.disabled = state === "listening";
+  dictate.micLabel.textContent = listening ? "Stop" : "Start dictating";
+  dictate.mic.setAttribute("aria-pressed", listening);
+  dictate.raw.readOnly = listening;
+  dictate.cleanButton.disabled = listening;
+  dictate.clearButton.disabled = listening;
+  dictate.saveButton.disabled = listening;
 }
 
 function startTimer() {
@@ -91,23 +103,40 @@ function startTimer() {
 dictate.mic.addEventListener("click", () => {
   if (draft.listening) { Speech.stop(); return; }
   hide(dictate.msg);
+  const session = ++draft.session;
+  const current = () => session === draft.session;
+  let heard = 0; // words recognized in this mic session
   draft.base = dictate.raw.value.trim();
+
   Speech.start({
     onText(finals, interim) {
-      if (finals.length) draft.spoken = true;
+      if (!current()) return;
+      heard = countWords(finals.join(" "));
       dictate.raw.value = [draft.base, ...finals, interim].filter(Boolean).join("\n");
       dictate.raw.scrollTop = dictate.raw.scrollHeight;
       clearCleaned();
+      setDraftStatus(dictate.raw.value.trim() ? "Raw" : "Empty");
       updateCounts();
     },
     onState(state, seconds) {
+      if (!current()) return;
       draft.listening = state === "listening";
-      if (draft.listening) { startTimer(); } else { clearInterval(draft.tick); draft.micSeconds += seconds; }
+      if (draft.listening) {
+        startTimer();
+      } else {
+        clearInterval(draft.tick);
+        draft.micSeconds += seconds;
+        draft.spokenWords += heard;
+        if (heard === 0) say(dictate.msg, "No speech was heard. Check the microphone and try again, or type your text in the box.", "warn");
+      }
       setPill(state);
     },
-    onError(message) {
+    onError(message, seconds) {
+      if (!current()) return;
       draft.listening = false;
       clearInterval(draft.tick);
+      draft.micSeconds += seconds;
+      draft.spokenWords += heard;
       setPill("off");
       say(dictate.msg, message, "warn");
       dictate.raw.focus();
@@ -124,6 +153,7 @@ function clearCleaned() {
 dictate.raw.addEventListener("input", () => {
   if (draft.cleaned) say(dictate.msg, "The raw text changed, so press Clean up again before saving.", "warn");
   clearCleaned();
+  setDraftStatus(dictate.raw.value.trim() ? "Raw" : "Empty");
   updateCounts();
 });
 dictate.title.addEventListener("input", updateCounts);
@@ -138,12 +168,14 @@ dictate.cleanButton.addEventListener("click", () => {
     dictate.cleaned.value = result.text;
     dictate.changes.innerHTML = [
       `<li><b>${plural(result.fillersRemoved, "filler")}</b> removed <span>BR-01</span></li>`,
-      `<li><b>${plural(result.repeatsRemoved, "repeated word")}</b> removed <span>BR-01</span></li>`,
+      `<li><b>${plural(result.repeatsRemoved, "repeated word")}</b> removed <span>FR-03</span></li>`,
       `<li><b>${plural(result.dictionaryFixes, "dictionary fix", "dictionary fixes")}</b> applied <span>D2</span></li>`,
-      `<li><b>Capitals and end punctuation</b> fixed <span>BR-05</span></li>`,
+      `<li><b>${plural(result.capitalFixes, "capital or end mark", "capitals and end marks")}</b> fixed <span>BR-05</span></li>`,
     ].join("");
     dictate.cleanedBox.hidden = false;
+    setDraftStatus("Cleaned");
     updateCounts();
+    if (!result.text) say(dictate.msg, "Nothing is left after removing fillers. Dictate or type the note again.", "warn");
     dictate.cleaned.focus();
   } catch (error) {
     sayError(dictate.msg, error);
@@ -151,12 +183,12 @@ dictate.cleanButton.addEventListener("click", () => {
 });
 
 // 3.0 Save Note: the Save note button.
-$("#save-button").addEventListener("click", () => {
+dictate.saveButton.addEventListener("click", () => {
   hide(dictate.msg);
   try {
     if (!draft.cleaned) throw new Error("Press Clean up first, then proofread the cleaned text.");
 
-    // 3.1 Validate Note Details (BR-02, BR-03)
+    // 3.1 Validate Note Details (BR-01, BR-02, BR-03, BR-05): title, type and the proofread text.
     const title = dictate.title.value.trim();
     const type = dictate.type.value;
     const text = dictate.cleaned.value.trim();
@@ -166,16 +198,21 @@ $("#save-button").addEventListener("click", () => {
     const words = countWords(text);
     if (words < 1) throw new RuleError("BR-02", "The cleaned text is empty. A note needs at least 1 word.");
     if (words > Rules.MAX_WORDS) throw new RuleError("BR-02", `The cleaned text has ${words.toLocaleString()} words. Shorten it to ${Rules.MAX_WORDS.toLocaleString()} or fewer.`);
+    const filler = Cleanup.findFiller(text);
+    if (filler) throw new RuleError("BR-01", `The proofread text still has the filler “${filler}”. Remove it, or press Clean up again.`);
+    const capitalProblem = Cleanup.findCapitalProblem(text);
+    if (capitalProblem) throw new RuleError("BR-05", capitalProblem);
 
-    // 3.2 Build Note Record
+    // 3.2 Build Note Record, using the cleaned draft (from 2.0) and the transcript details (from 1.0).
     const note = {
       id: Store.newId(),
       title,
       type,
-      source: draft.spoken ? "voice" : "typed",
+      source: draft.spokenWords > 0 ? "voice" : "typed",
       rawText: draft.cleaned.raw,
       cleanText: text,
       words,
+      spokenWords: draft.spokenWords,
       fillersRemoved: draft.cleaned.fillersRemoved + draft.cleaned.repeatsRemoved,
       dictionaryFixes: draft.cleaned.dictionaryFixes,
       micSeconds: Math.round(draft.micSeconds),
@@ -185,6 +222,7 @@ $("#save-button").addEventListener("click", () => {
     // 3.3 Store Note: write to D1 freeflow-notes, newest first.
     Store.saveNotes([note, ...Store.notes()]);
     resetDictate();
+    setDraftStatus("Saved");
     say(dictate.msg, `Saved “${title}” (${plural(words, "word")}). It is now on the Notes screen.`);
   } catch (error) {
     sayError(dictate.msg, error);
@@ -193,7 +231,9 @@ $("#save-button").addEventListener("click", () => {
 
 function resetDictate() {
   if (draft.listening) Speech.stop();
-  Object.assign(draft, { base: "", spoken: false, micSeconds: 0, cleaned: null });
+  draft.session++; // ignore anything the old microphone session still sends
+  clearInterval(draft.tick);
+  Object.assign(draft, { base: "", spokenWords: 0, micSeconds: 0, cleaned: null, listening: false });
   dictate.title.value = "";
   dictate.type.value = "";
   dictate.raw.value = "";
@@ -201,18 +241,20 @@ function resetDictate() {
   dictate.cleanedBox.hidden = true;
   dictate.timer.textContent = "0:00";
   setPill(Speech.supported ? "ready" : "off");
+  setDraftStatus("Empty");
   updateCounts();
 }
-$("#clear-button").addEventListener("click", () => { resetDictate(); hide(dictate.msg); });
+dictate.clearButton.addEventListener("click", () => { resetDictate(); hide(dictate.msg); });
 
 // =====================================================================
-// Notes screen: 4.0 Find and Export Notes
+// Notes screen: 4.0 Find, Export and Delete Notes
 // =====================================================================
+const MAX_SEARCH = 100; // FR-05: search text up to 100 characters
 const notesUi = { search: $("#search"), filter: $("#type-filter"), list: $("#note-list"), count: $("#note-count"), msg: $("#notes-msg") };
 
 render.notes = () => {
   // Validate the search input: trimmed, at most 100 characters, and a known type.
-  const query = notesUi.search.value.trim().toLowerCase().slice(0, 100);
+  const query = notesUi.search.value.trim().toLowerCase().slice(0, MAX_SEARCH);
   const type = Rules.NOTE_TYPES.includes(notesUi.filter.value) ? notesUi.filter.value : "";
   const all = Store.notes();
   const hits = all.filter((n) =>
@@ -239,23 +281,29 @@ render.notes = () => {
 notesUi.search.addEventListener("input", () => render.notes());
 notesUi.filter.addEventListener("change", () => render.notes());
 
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const area = Object.assign(document.createElement("textarea"), { value: text });
+    document.body.append(area);
+    area.select();
+    const copied = document.execCommand("copy");
+    area.remove();
+    return copied;
+  }
+}
+
 notesUi.list.addEventListener("click", async (event) => {
   const button = event.target.closest("button[data-action]");
   if (!button) return;
   const note = Store.notes().find((n) => n.id === button.dataset.id);
-  if (!note) return;
+  if (!note) { say(notesUi.msg, "That note no longer exists. The list has been refreshed.", "warn"); render.notes(); return; }
 
   if (button.dataset.action === "copy") {
-    try {
-      await navigator.clipboard.writeText(note.cleanText);
-    } catch {
-      const area = Object.assign(document.createElement("textarea"), { value: note.cleanText });
-      document.body.append(area);
-      area.select();
-      document.execCommand("copy");
-      area.remove();
-    }
-    say(notesUi.msg, `Copied “${note.title}”. Paste it into Canvas, Word or your email.`);
+    if (await copyText(note.cleanText)) say(notesUi.msg, `Copied “${note.title}”. Paste it into Canvas, Word or your email.`);
+    else say(notesUi.msg, "This browser blocked copying. Download the note instead, or select its text and copy it by hand.", "error");
   }
 
   if (button.dataset.action === "download") {
@@ -277,7 +325,7 @@ notesUi.list.addEventListener("click", async (event) => {
 });
 
 // =====================================================================
-// Dictionary screen: 7.0 Manage Dictionary
+// Dictionary screen: 7.0 Manage Dictionary (BR-01, BR-04)
 // =====================================================================
 const dict = { form: $("#dict-form"), spoken: $("#dict-spoken"), written: $("#dict-written"), save: $("#dict-save"),
   cancel: $("#dict-cancel"), list: $("#dict-list"), msg: $("#dict-msg") };
@@ -312,8 +360,12 @@ dict.form.addEventListener("submit", (event) => {
     const spoken = normalize(dict.spoken.value);
     const written = normalize(dict.written.value);
     if (!spoken || !written) throw new Error("Fill in both boxes: what you say, and how it should be written.");
-    if (spoken.length > 40 || written.length > 40) throw new Error("Keep each box to 40 characters or fewer.");
-
+    if (spoken.length > Rules.MAX_ENTRY || written.length > Rules.MAX_ENTRY) {
+      throw new RuleError("BR-04", `Each box can hold at most ${Rules.MAX_ENTRY} characters. A word fix is for a short term, not a sentence.`);
+    }
+    for (const word of `${spoken} ${written}`.split(" ")) {
+      if (Cleanup.isFiller(word, true)) throw new RuleError("BR-01", `“${word}” is a filler sound, and fillers are always removed, so it cannot be part of a word fix.`);
+    }
     const entries = Store.dictionary();
     const clash = entries.find((e) => e.id !== editingId && normalize(e.spoken).toLowerCase() === spoken.toLowerCase());
     if (clash) throw new RuleError("BR-04", `“${clash.spoken}” is already in your dictionary as “${clash.written}”. Edit that entry instead of adding it again.`);
@@ -395,9 +447,11 @@ $("#reset-button").addEventListener("click", () => {
 });
 
 // ---------- Start ----------
-Store.seedIfNew();
-resetDictate();
-if (!Speech.supported) {
-  $("#mic-note").hidden = false;
+try {
+  Store.seedIfNew();
+} catch {
+  say($("#toast"), "This browser is blocking local storage, so notes cannot be saved here. Allow site data for this page, or try another browser.", "error");
 }
+resetDictate();
+if (!Speech.supported) $("#mic-note").hidden = false;
 route();

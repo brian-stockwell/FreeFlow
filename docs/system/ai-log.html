@@ -18,7 +18,11 @@
 <li>Yes, start building</li>
 <li>What&#x27;s the update?</li>
 <li>Okay, keep on going until the end. Do not stop until you are done. Only stop if you have questions.</li>
+<li>Not now [answering whether to prepare oral defense notes]</li>
+<li>I want you to, uh, send out an agent team to look at the project requirements and what I created. Um, invalidate that everything in this satisfies the requirement for the project. and then flag anything that might need to be changed.</li>
+<li>Fix all of them</li>
 </ol>
+
 <h3>Decisions the student made when Claude asked</h3>
 <table class="decisions">
 <thead><tr><th>Question</th><th>Student's answer</th></tr></thead>
@@ -35,10 +39,33 @@
 <tr><td>Look</td><td>Like the FreeFlow Mac app</td></tr>
 <tr><td>Idea board</td><td>Claude filled in the form after the student approved the text and email; the student picked the value model and pressed Submit (registered as I-052)</td></tr>
 <tr><td>Git</td><td>Work on a new branch, class/freeflow-web-basic, then publish</td></tr>
+<tr><td>Oral defense notes</td><td>Not now; later</td></tr>
+<tr><td>Issues found by the review</td><td>Fix all of them</td></tr>
 </tbody></table>
-<p><b>What the AI did:</b> read the earlier sessions and the full handout, registered the idea text, rebuilt the system from scratch as five small script files, wrote the requirements, drew the diagrams with a Python script that also checks the DFD rules, and tested every function with a browser script (64 checks).</p>
-<p><b>Changes asked for along the way:</b> rebuild the November 2 version from scratch with a much simpler design; keep the same public link; ask questions before building; then build without stopping.</p>
-<p><b>Decisions the student owns:</b> the user group, the free value model, rule-based cleanup instead of AI, a single Student role, the six business rules and their limits (2,000 words per note, 60-character titles, 45 words per minute typing speed, the same speed the FreeFlow Mac app uses), and keeping planning, proofreading and submitting as manual tasks.</p>
+
+<h3>What the AI did</h3>
+<p>First, Claude read the earlier sessions and the full handout, registered the idea text, rebuilt the system from scratch as five small script files, wrote the requirements, drew the diagrams with a Python script that also checks the DFD rules, and tested every function with a browser script.</p>
+<p>Then, at the student's request, Claude sent four AI reviewers to check the system against the handout independently: one for scope and screens, one for the requirements, one for the DFDs and BPM, and one acting as a strict grader. Claude confirmed each finding in the code before reporting it.</p>
+
+<h3>Changes the student asked for</h3>
+<ul>
+<li>Rebuild the November 2 version from scratch with a much simpler design, at the same public link.</li>
+<li>Fix everything the review flagged:
+  <ul>
+  <li>Business rules and constraints rewritten as "shall" statements, with the reason for each rule's limit.</li>
+  <li>Cleanup rewritten to go through the words one at a time. It no longer deletes real words such as "ER", "mm" or "err", keeps "i.e." and a comma at the end of a line, and counts only real changes.</li>
+  <li>Two everyday words ("excel", "canvas") removed from the sample dictionary.</li>
+  <li>Minutes saved count only spoken words. Clear and Save are disabled while the microphone is listening, and mic time is kept after a speech error.</li>
+  <li>Save re-checks the proofread text for fillers (BR-01) and capitals (BR-05).</li>
+  <li>DFDs: added the Transcript Details and Microphone Status flows, renamed Note Details to "Title, Type and Proofread Text", and listed what each main flow carries.</li>
+  <li>End page: a visible draft status (FR-12), six clearly counted functions, an honest testing section, and more limits.</li>
+  <li>This log: the Mac app prompts are summarized instead of quoted, since they belong to a different project.</li>
+  </ul>
+</li>
+</ul>
+
+<h3>Decisions the student owns</h3>
+<p>The user group, the free value model, rule-based cleanup instead of AI, a single Student role, the six business rules and their limits (2,000 words per note, 60-character titles, 40-character word fixes, and a typing speed of 45 words per minute, the same speed the FreeFlow Mac app uses), and keeping planning, proofreading and submitting as manual tasks.</p>
 
 <h2>Part 2: The first FreeFlow Web (November 2, 2026, replaced by Part 1)</h2>
 <ol class="log">
@@ -48,8 +75,17 @@
 <li>retype the idea board and press submit it just refreshed</li>
 </ol>
 <p><b>What the AI did:</b> read the handout, built a first browser version with seven screens and two roles, and published it. The idea board was broken that day, so the idea was not registered. The student later chose to replace this version with the simpler one in Part 1.</p>
-<p class="note"><b>Gap in this log:</b> the earliest prompts that created the native Mac app were not available when this log was written. The first saved prompt is from October 19, 2026, and the first commit in the repository is from October 20, 2026.</p>
 
-<h2>Part 3: FreeFlow, the native Mac app that inspired it</h2>
-<h3>2026-10-19</h3><p class="c"><b>Result:</b> Adjusted the dictation bar, researched and improved cleanup, fixed the double-tap Fn hands-free mode, and added customizable sounds.</p><ol><li>Right now the bar is like in the way. It&#x27;s too high up. and I, I, make the, the area in which like it starts to hover, make it a little bit smaller because it&#x27;s like picking up too much.</li><li>The cleanup feature isn&#x27;t that good. It&#x27;s not, it&#x27;s not like tracking. I want you to go up in research, whisper, and specifically look for, um, the cleanup feature, like how it works, how it works, and you can test it and whisper if you want. But what I&#x27;m saying is, like, I used it and it just did my raw transcript and actually clean it up, like a Whisper does. So do research on that, fix it up, and then let me know.</li><li>Whenever I double tap FN, it doesn&#x27;t um, auto, like, it doesn&#x27;t hold the dictation.</li><li>Double-tap Fn hands-free works now.</li><li>Uh, no, double tap FN hands-free doesn&#x27;t work. And also whenever I press FN, it pulls up the emoji, like, I don&#x27;t know, it&#x27;s not working. And also, whenever I cancel it, it doesn&#x27;t automatically, like, whenever I cancel it and then I go back to dictation, it doesn&#x27;t show up with the little bar showing I&#x27;m talking.</li><li>I&#x27;m testing FN right now.</li><li>I&#x27;m testing FN right now. Whenever I do the double tap FM, the emoji thing pops up, and I don&#x27;t like that, and also, I won&#x27;t, to confirm my FN or to confirm my hands-free. I want to be able to press FN. And if I want to cancel it, I press escape.</li><li>Still off. Here is what happened:</li><li>Testing, FN, testing.Um, Double tapping FN still doesn&#x27;t work. I mean, it does the hand-free mode, but then it pulls up the emoji thing, which is really annoying. And whenever I do the double tap FN and it pulls up the emoji thing, it makes my makes the text thing that I&#x27;m focused on the emoji search bar, which is really annoying.</li><li>Testing. Testing, testing, op the emoji thing did not show up. Okay, now, um, if I&#x27;m hands-free, I want to be able to press control to turn it into uh, the cleanup mode.</li><li>Hands-free then Control switched to cleanup and the result was cleaned.</li><li>Can you go and tell me if the style is working? Um, and if it&#x27;s detecting where I&#x27;m at?</li><li>There are any other places where you think this could be really useful?</li><li>Add all of it.</li><li>Also, what other, I don&#x27;t really like the chime. I think it&#x27;s like too loud. Um, what other things could we do?</li><li>I want to be able to con, I want to be able to customize not only the but the sound whenever I click FM, but also whenever I switch modes and all that.</li><li>Um, can what else do you think would be good for this?</li></ol><h3>2026-10-20</h3><p class="c"><b>Result:</b> Fixed speaker labels in meeting transcripts, added Lecture mode, kept recordings from opening the main window, and wrote the interactive tutorial.</p><ol><li>The meeting recorder seemed to be tagging things that they said as things that I said. Go look at my latest meeting and fix it for the future</li><li>should I use the meeting notes for class</li><li>yes add the lecture mode i should press option n for the shortcut and then switch modes using the control button to toggle it and make it &quot;lecture mode&quot;</li><li>when recording a lecture/meeting it should not open the app. It should just pop up on the bottom pill. I&#x27;m currently recording a lecture right now so don&#x27;t restart the app right now.</li><li>if I open up the app while in a meeting though it should auto bring me to the meeting I&#x27;m recording. Also does the &quot;my thoughts section&quot; get added to the summary?</li><li>lecture&#x27;s done, install it now</li><li>Create a tutorial to onboard new members and add this to module hub repo, make it public.</li></ol><h3>2026-10-22</h3><p class="c"><b>Result:</b> Fixed false &quot;no text field&quot; errors, transcript scrolling, the pill size, and a Command Mode error.</p><ol><li>I&#x27;m noticing a bug that it says that there is not text field focused even if it is. Fix that please. Also while I&#x27;m recording a lecture it is consistently bringing my screen to the transcritpion actually happening instead of being able to browse the transcript as i&#x27;m recording. However if I scroll to the bottom, I want to be able to follow the transcript as it is being made Don&#x27;t restart the app yet I&#x27;m recording</li><li>I&#x27;ve stopped recording. Install the new build and relaunch FreeFlow.</li><li>Commit the focus, transcript scroll and pill changes.</li><li>Merge fix/focus-scroll-pill into main locally.</li><li>I&#x27;m getting this error when trying to do command mode</li><li>I&#x27;m not recording. Install the fix, relaunch FreeFlow and commit it to main.</li></ol><h3>2026-10-27</h3><p class="c"><b>Result:</b> Prepared the repository to be shared publicly with private files removed.</p><ol><li>Make it so that I can share this um, on GitHub with my friends, but obviously remove any like, uh, anything important, any environmental variables and stuff. So just make it a public repo that I can send.</li></ol><h3>2026-11-02</h3><p class="c"><b>Result:</b> Fixed a freeze when the microphone hands over to AirPods, and made Fn always stop recording.</p><ol><li>I&#x27;ve noticed there&#x27;s a bug with their software. If I switch mic inputs, like I use AirPods, and I&#x27;m on my phone with my AirPods connected to that, and then I press FN to start Wispr, it realizes that it needs to use my AirPods and freezes my Wispr or my FreeFlow until it stops working, and I have to quit FreeFlow and relog it. I don&#x27;t know if you can see the logs, but it&#x27;s in there. Worst case scenario, if something like that happens, I just want the ability to press FN and for it to stop recording, even if it completely freezes. Can you fix that? Thank you.</li></ol>
+<h2>Part 3: FreeFlow, the native Mac app that inspired it (summary)</h2>
+<p>FreeFlow Web is a simpler browser version of FreeFlow, a Mac dictation app the student built earlier with Claude Code. That work belongs to a different project, so it is summarized here rather than quoted.</p>
+<table>
+<thead><tr><th>Date</th><th>What the AI did on the Mac app</th></tr></thead>
+<tbody>
+<tr><td>Oct 19, 2026</td><td>Adjusted the dictation bar, improved the cleanup feature, fixed the hands-free mode, and added customizable sounds (15 prompts).</td></tr>
+<tr><td>Oct 20, 2026</td><td>Fixed speaker labels in transcripts, added a lecture mode, and wrote an interactive tutorial (7 prompts).</td></tr>
+<tr><td>Oct 22, 2026</td><td>Fixed false "no text field" errors, transcript scrolling, the dictation bar size, and a command error (6 prompts).</td></tr>
+<tr><td>Oct 27, 2026</td><td>Prepared the repository to be shared publicly with private files removed (1 prompt).</td></tr>
+<tr><td>Nov 2, 2026</td><td>Fixed a freeze when switching microphones (1 prompt).</td></tr>
+</tbody></table>
+<p class="note"><b>Gap in this log:</b> the earliest prompts that created the Mac app were not available when this log was written. The first saved prompt is from October 19, 2026, and the first commit in the repository is from October 20, 2026.</p>
 </main></body></html>

@@ -1,6 +1,6 @@
 // FreeFlow Web — the two data stores and DFD process 6.0 Reset Demo Data.
 // Both stores live in this browser's localStorage. Their keys are the store names on the DFDs.
-//   D1 "freeflow-notes":      id, title, type, source, rawText, cleanText, words,
+//   D1 "freeflow-notes":      id, title, type, source, rawText, cleanText, words, spokenWords,
 //                             fillersRemoved, dictionaryFixes, micSeconds, createdAt
 //   D2 "freeflow-dictionary": id, spoken, written
 
@@ -20,14 +20,13 @@ const Store = (() => {
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
   // Synthetic sample data only: no real people, contact details or payment information.
+  // Dictionary samples avoid everyday words, because an entry replaces its phrase everywhere.
   const SAMPLE_DICTIONARY = [
     ["e bit da", "EBITDA"],
     ["e v", "EV"],
     ["cap m", "CAPM"],
     ["wack", "WACC"],
     ["p e ratio", "P/E ratio"],
-    ["canvas", "Canvas"],
-    ["excel", "Excel"],
     ["thursday", "Thursday"],
   ];
 
@@ -60,7 +59,7 @@ const Store = (() => {
   ];
 
   // 6.0 Reset Demo Data: replace both stores with the sample data.
-  // The sample notes go through the same cleanup (process 2.0) as a real note.
+  // The built-in sample notes are cleaned with the same rules as process 2.0, so they look like real notes.
   function resetDemoData() {
     const dictionary = SAMPLE_DICTIONARY.map(([spoken, written]) => ({ id: newId(), spoken, written }));
     const notes = SAMPLE_NOTES.map((sample) => {
@@ -73,6 +72,7 @@ const Store = (() => {
         rawText: sample.rawText,
         cleanText: cleaned.text,
         words: countWords(cleaned.text),
+        spokenWords: sample.source === "voice" ? countWords(sample.rawText) : 0,
         fillersRemoved: cleaned.fillersRemoved + cleaned.repeatsRemoved,
         dictionaryFixes: cleaned.dictionaryFixes,
         micSeconds: sample.micSeconds,
