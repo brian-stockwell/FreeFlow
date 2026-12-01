@@ -80,7 +80,7 @@ textarea[readonly] { background: #fbfaff; }
 .card { display: flex; flex-direction: column; gap: 4px; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); color: var(--text); text-decoration: none; }
 .card:hover { border-color: var(--accent); }
 .card span { color: var(--muted); font-size: 14px; }
-.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 .stat { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
 .stat span { display: block; font-size: 30px; font-weight: 700; letter-spacing: -0.02em; }
 .stat small { color: var(--muted); font-size: 14px; }
@@ -108,7 +108,6 @@ textarea[readonly] { background: #fbfaff; }
 @keyframes wave { 0%, 100% { height: 4px; } 50% { height: 24px; } }
 .pill-status { font-size: 14px; color: #d6d5dd; }
 .pill[data-state="off"] .pill-status { color: #ffb86b; }
-.pill-timer { font-variant-numeric: tabular-nums; font-size: 14px; color: #a9a8b3; min-width: 36px; text-align: right; }
 .changes { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0 0 10px; }
 .changes li { background: var(--accent-soft); border-radius: 999px; padding: 3px 12px; font-size: 14px; }
 .changes span { color: var(--accent); font-size: 12px; font-weight: 700; margin-left: 4px; }
@@ -136,15 +135,10 @@ textarea[readonly] { background: #fbfaff; }
 .row-actions { text-align: right; white-space: nowrap; }
 .row-actions button + button { margin-left: 6px; }
 
-/* ---------- Draft status (FR-12) and requirement tags ---------- */
-.steps { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0 0 18px; counter-reset: step; }
-.steps li { counter-increment: step; font-size: 13px; color: var(--muted); background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 3px 12px 3px 8px; }
-.steps li::before { content: counter(step); display: inline-block; width: 18px; height: 18px; line-height: 18px; text-align: center; border-radius: 50%; background: var(--bg); margin-right: 6px; font-size: 11px; font-weight: 700; }
-.steps li[aria-current] { color: #fff; background: var(--accent); border-color: var(--accent); font-weight: 600; }
-.steps li[aria-current]::before { background: #fff; color: var(--accent); }
+/* ---------- Requirement tags ---------- */
 .req-tag { font-size: 11px; font-weight: 700; color: var(--accent); background: var(--accent-soft); border-radius: 6px; padding: 1px 6px; vertical-align: middle; white-space: nowrap; }
 h2.sub { font-size: 16px; margin: 20px 0 10px; }
-.note-text, .doc td, .msg { overflow-wrap: anywhere; }
+.note-text, .doc td, .msg { overflow-wrap: break-word; }
 
 /* ---------- Requirement footer on every screen ---------- */
 footer.req { margin-top: 36px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
@@ -179,7 +173,8 @@ figcaption .tool { display: block; font-style: italic; margin-top: 2px; }
   .top nav a { white-space: nowrap; padding: 5px 9px; }
   .hero { padding: 22px; }
   .two, .dict-form { grid-template-columns: 1fr; }
-  .stats { grid-template-columns: 1fr 1fr; }
+  .stats { grid-template-columns: 1fr 1fr 1fr; }
+  .stat span { font-size: 24px; }
   .bars li { grid-template-columns: 110px 1fr 28px; }
   .pill { padding-right: 14px; gap: 10px; }
   .pill-status { display: none; }

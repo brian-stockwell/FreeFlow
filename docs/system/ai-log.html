@@ -21,6 +21,9 @@
 <li>Not now [answering whether to prepare oral defense notes]</li>
 <li>I want you to, uh, send out an agent team to look at the project requirements and what I created. Um, invalidate that everything in this satisfies the requirement for the project. and then flag anything that might need to be changed.</li>
 <li>Fix all of them</li>
+<li>Yes, re-check it</li>
+<li>In your opinion does this project have too much going on. Is it too complicated for the requirements. Is there a way to dumb down either the diagrams or explanations or both while still passing all requirements for the project?</li>
+<li>Yes, simplify it</li>
 </ol>
 
 <h3>Decisions the student made when Claude asked</h3>
@@ -41,11 +44,14 @@
 <tr><td>Git</td><td>Work on a new branch, class/freeflow-web-basic, then publish</td></tr>
 <tr><td>Oral defense notes</td><td>Not now; later</td></tr>
 <tr><td>Issues found by the review</td><td>Fix all of them</td></tr>
+<tr><td>Re-check the fixed version with a strict-grader reviewer</td><td>Yes</td></tr>
+<tr><td>Simplify the system instead of patching the new edge cases</td><td>Yes</td></tr>
 </tbody></table>
 
 <h3>What the AI did</h3>
 <p>First, Claude read the earlier sessions and the full handout, registered the idea text, rebuilt the system from scratch as five small script files, wrote the requirements, drew the diagrams with a Python script that also checks the DFD rules, and tested every function with a browser script.</p>
 <p>Then, at the student's request, Claude sent four AI reviewers to check the system against the handout independently: one for scope and screens, one for the requirements, one for the DFDs and BPM, and one acting as a strict grader. Claude confirmed each finding in the code before reporting it.</p>
+<p>After the fixes, a strict-grader reviewer re-checked the system and found new edge cases in the more detailed cleanup rules. The student asked whether the project was too complicated; Claude said yes (it was about double the handout's minimum in every area) and, at the student's request, simplified it.</p>
 
 <h3>Changes the student asked for</h3>
 <ul>
@@ -62,10 +68,20 @@
   <li>This log: the Mac app prompts are summarized instead of quoted, since they belong to a different project.</li>
   </ul>
 </li>
+<li>Simplify the system so it still passes every requirement with less to explain:
+  <ul>
+  <li>4 business rules instead of 6: the capital-letter rule and the minutes-saved rule were dropped.</li>
+  <li>8 functional requirements, 3 non-functional requirements and 3 constraints, each still above the handout's minimum.</li>
+  <li>Cleanup reduced to four simple steps: check length, apply word fixes, remove fillers, and give each line a capital and a period.</li>
+  <li>Removed the draft status, microphone timing and repeated-word removal.</li>
+  <li>Diagrams: the Level-0 has 6 processes and the context diagram 13 flows (down from 7 and 18); the BPM has 9 tasks (down from 11).</li>
+  <li>A shorter "How this system works" page that keeps every section the handout asks for.</li>
+  </ul>
+</li>
 </ul>
 
 <h3>Decisions the student owns</h3>
-<p>The user group, the free value model, rule-based cleanup instead of AI, a single Student role, the six business rules and their limits (2,000 words per note, 60-character titles, 40-character word fixes, and a typing speed of 45 words per minute, the same speed the FreeFlow Mac app uses), and keeping planning, proofreading and submitting as manual tasks.</p>
+<p>The user group, the free value model, rule-based cleanup instead of AI, a single Student role, the four business rules and their limits (no filler sounds, 2,000 words per note, 60-character titles, 40-character word fixes), and keeping planning, proofreading and submitting as manual tasks.</p>
 
 <h2>Part 2: The first FreeFlow Web (November 2, 2026, replaced by Part 1)</h2>
 <ol class="log">

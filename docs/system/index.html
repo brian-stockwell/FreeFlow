@@ -31,7 +31,7 @@
 <section id="home" hidden>
   <div class="hero">
     <h1>Speak it. Get clean text.</h1>
-    <p>Dictate lecture notes, discussion posts and emails. FreeFlow Web removes the ums and uhs, spells your course terms right, fixes capitals and punctuation, and keeps every note ready to paste. Free, with nothing to install.</p>
+    <p>Dictate lecture notes, discussion posts and emails. FreeFlow Web removes the ums and uhs, spells your course terms right, and adds capitals and periods, so every note is ready to paste. Free, with nothing to install.</p>
     <a class="button primary" href="#dictate">Start dictating</a>
   </div>
 
@@ -44,33 +44,24 @@
     <a class="card" href="#how"><b>See how it works</b><span>Requirements, the BPM and the DFDs behind this system.</span></a>
   </div>
 
-  <h2>Your summary <span class="req-tag">FR-09</span></h2>
+  <h2>Your summary <span class="req-tag">FR-06</span></h2>
   <div class="stats">
     <div class="stat"><span id="stat-notes">0</span><small>notes saved</small></div>
     <div class="stat"><span id="stat-words">0</span><small>words written</small></div>
-    <div class="stat"><span id="stat-fillers">0</span><small>fillers and repeats removed</small></div>
-    <div class="stat"><span id="stat-minutes">0</span><small>minutes saved vs typing</small></div>
+    <div class="stat"><span id="stat-fillers">0</span><small>fillers removed</small></div>
   </div>
   <div class="panel">
     <h3>Notes by type</h3>
     <ul id="by-type" class="bars"></ul>
-    <p class="small"><span id="stat-split"></span>. Minutes saved follow BR-06: only spoken words count, at 45 words per minute of typing, minus the time the microphone was on.</p>
   </div>
 
-  <footer class="req">Requirements on this screen: FR-09, FR-11 · Rules: BR-06 · DFD: 5.0 Summarize Usage, 6.0 Reset Demo Data · Data: reads D1 freeflow-notes</footer>
+  <footer class="req">Requirements on this screen: FR-06, FR-08 · DFD: 4.0 Review Notes, 5.0 Reset Demo Data · Data: reads D1 freeflow-notes</footer>
 </section>
 
 <!-- ================= Dictate ================= -->
 <section id="dictate" hidden>
   <h1>Dictate</h1>
   <p class="lead">Speak or type, clean it up, proofread it, then save it.</p>
-
-  <ol id="draft-steps" class="steps" aria-label="Draft status (FR-12)">
-    <li data-step="Empty">Empty</li>
-    <li data-step="Raw">Raw</li>
-    <li data-step="Cleaned">Cleaned</li>
-    <li data-step="Saved">Saved</li>
-  </ol>
 
   <div class="two">
     <label class="field">Note title
@@ -94,12 +85,11 @@
     </button>
     <span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
     <span id="pill-status" class="pill-status">Ready</span>
-    <span id="pill-timer" class="pill-timer">0:00</span>
   </div>
   <p id="mic-note" class="small" hidden>This browser has no built-in speech recognition. Use Chrome, Edge or recent Safari for the microphone, or type and paste below.</p>
 
-  <label class="field" for="raw-text"><span>1. Raw transcript <span class="req-tag">FR-01, FR-02</span></span> <span class="hint">Speak, or type and paste here. Each line is one pause, so each line becomes one sentence, unless it ends with a comma. A blank line starts a new paragraph.</span></label>
-  <textarea id="raw-text" rows="7" placeholder="um so today we covered fixed and variable costs&#10;uh the the professor said it is on the exam"></textarea>
+  <label class="field" for="raw-text"><span>1. Raw transcript <span class="req-tag">FR-01</span></span> <span class="hint">Speak, or type and paste here. Each line is one pause and becomes one sentence.</span></label>
+  <textarea id="raw-text" rows="7" placeholder="um so today we covered fixed and variable costs&#10;uh the professor said it is on the exam"></textarea>
   <div class="row">
     <span class="hint" id="raw-count">0 words</span>
     <span class="grow"></span>
@@ -110,25 +100,24 @@
   <div id="dictate-msg" class="msg" role="alert" hidden></div>
 
   <div id="cleaned" hidden>
-    <label class="field" for="clean-text"><span>2. Cleaned text <span class="req-tag">FR-03</span></span> <span class="hint">Proofread it and fix anything the speech service misheard before you save.</span></label>
+    <label class="field" for="clean-text"><span>2. Cleaned text <span class="req-tag">FR-02</span></span> <span class="hint">Proofread it and fix anything the speech service misheard before you save.</span></label>
     <ul id="changes" class="changes"></ul>
     <textarea id="clean-text" rows="7"></textarea>
     <div class="row">
       <span class="hint" id="clean-count">0 words</span>
       <span class="grow"></span>
-      <span class="hint">3. Save the note <span class="req-tag">FR-04</span></span>
+      <span class="hint">3. Save the note <span class="req-tag">FR-03</span></span>
       <button type="button" id="save-button" class="primary">Save note</button>
     </div>
   </div>
 
-  <footer class="req">Requirements on this screen: FR-01, FR-02, FR-03, FR-04, FR-10, FR-11, FR-12 · Rules: BR-01, BR-02, BR-03, BR-05 · DFD: 1.0 Capture Speech, 2.0 Clean Up Text, 3.0 Save Note · Data: reads D2 freeflow-dictionary, writes D1 freeflow-notes</footer>
+  <footer class="req">Requirements on this screen: FR-01, FR-02, FR-03, FR-07, FR-08 · Rules: BR-01, BR-02, BR-03 · DFD: 1.0 Capture Speech, 2.0 Clean Up Text, 3.0 Save Note · Data: reads D2 freeflow-dictionary, writes D1 freeflow-notes</footer>
 </section>
 
 <!-- ================= Notes ================= -->
 <section id="notes" hidden>
   <h1>Notes</h1>
-  <p class="lead">Search your saved notes, then copy one into Canvas, download it, or delete it.</p>
-  <h2 class="sub">Search and filter <span class="req-tag">FR-05</span></h2>
+  <p class="lead">Search your saved notes, then copy one into Canvas, download it, or delete it. <span class="req-tag">FR-04</span></p>
   <div class="two filters">
     <label class="field">Search <input id="search" type="search" maxlength="100" placeholder="Search titles and text, e.g. WACC"></label>
     <label class="field">Type
@@ -141,17 +130,15 @@
     </label>
   </div>
   <p id="note-count" class="hint"></p>
-  <h2 class="sub">Your notes: copy, download or delete <span class="req-tag">FR-06, FR-07</span></h2>
   <div id="notes-msg" class="msg" role="status" hidden></div>
   <ul id="note-list" class="note-list"></ul>
-  <footer class="req">Requirements on this screen: FR-05, FR-06, FR-07, FR-11 · DFD: 4.0 Find, Export and Delete Notes · Data: reads and writes D1 freeflow-notes</footer>
+  <footer class="req">Requirements on this screen: FR-04, FR-08 · DFD: 4.0 Review Notes · Data: reads and deletes in D1 freeflow-notes</footer>
 </section>
 
 <!-- ================= Dictionary ================= -->
 <section id="dictionary" hidden>
   <h1>Dictionary</h1>
-  <p class="lead">Teach FreeFlow the words speech recognition gets wrong. When you say the phrase on the left, Clean up writes the form on the right.</p>
-  <h2 class="sub">Add or edit a word fix <span class="req-tag">FR-08</span></h2>
+  <p class="lead">Teach FreeFlow the words speech recognition gets wrong. When you say the phrase on the left, Clean up writes the form on the right. <span class="req-tag">FR-05</span></p>
   <form id="dict-form" class="dict-form" novalidate>
     <label class="field">When I say <input id="dict-spoken" type="text" autocomplete="off" placeholder="e bit da"></label>
     <label class="field">Write it as <input id="dict-written" type="text" autocomplete="off" placeholder="EBITDA"></label>
@@ -160,41 +147,40 @@
       <button type="button" id="dict-cancel" class="ghost" hidden>Cancel</button>
     </div>
   </form>
-  <p class="small">Each box holds up to 40 characters, a phrase can have only one written form (BR-04), and filler sounds cannot be word fixes (BR-01). A word fix replaces its phrase everywhere, so avoid everyday words.</p>
+  <p class="small">Each box holds up to 40 characters, and a phrase can have only one written form (BR-04). A word fix replaces its phrase everywhere, so use it for course terms, not everyday words.</p>
   <div id="dict-msg" class="msg" role="alert" hidden></div>
   <table class="dict-table">
     <thead><tr><th>When I say</th><th>Write it as</th><th><span class="sr-only">Actions</span></th></tr></thead>
     <tbody id="dict-list"></tbody>
   </table>
-  <footer class="req">Requirements on this screen: FR-08, FR-10, FR-11 · Rules: BR-01, BR-04 · DFD: 7.0 Manage Dictionary · Data: reads and writes D2 freeflow-dictionary</footer>
+  <footer class="req">Requirements on this screen: FR-05, FR-07, FR-08 · Rules: BR-04 · DFD: 6.0 Manage Dictionary · Data: reads and writes D2 freeflow-dictionary</footer>
 </section>
 
 <!-- ================= End page: How this system works ================= -->
 <section id="how" class="doc" hidden>
   <h1>How this system works</h1>
-  <p class="lead">FreeFlow Web turns speech into clean, ready-to-paste text. A student speaks (or types), the system cleans the text with fixed business rules, the student proofreads it and saves it as a note they can search, copy or download later. Everything runs in the browser, and the data stays in the browser's localStorage. This page explains the whole system: who it is for, what it must do, and how data and work move through it.</p>
+  <p class="lead">FreeFlow Web turns speech into clean, ready-to-paste text. The student speaks or types, the system cleans the text with fixed rules, and the student proofreads it and saves it as a note to search, copy or download later. Everything runs in the browser, and the data stays in the browser's localStorage.</p>
 
   <nav class="toc" aria-label="On this page">
     <a href="#how-user">Target user</a><a href="#how-value">Value model</a><a href="#how-req">Requirements</a>
     <a href="#how-functions">Functions</a><a href="#how-bpm">BPM</a><a href="#how-dfd">DFDs</a><a href="#how-data">Data</a>
-    <a href="#how-code">Code map</a><a href="#how-tests">Testing</a><a href="#how-limits">Limits</a><a href="ai-log.html">AI log</a>
+    <a href="#how-tests">Testing</a><a href="#how-limits">Limits</a><a href="ai-log.html">AI log</a>
   </nav>
 
   <h2 id="how-user">Target user and their need</h2>
   <p class="callout"><b>Primary user group:</b> College students who write constantly on laptops (lecture notes, discussion posts, essays and emails) and need to speak instead of type and get clean, ready-to-paste text without paying for a dictation subscription.</p>
-  <p>Students type far slower than they talk, so in a lecture they miss what is said and in a long writing session they lose their train of thought. Built-in speech-to-text helps, but its output is full of "um", repeated words, missing capitals and misspelled course terms, and the paid dictation apps that fix this charge a monthly subscription. These students need a free tool that turns what they say into text they can paste straight into Canvas, Word or an email.</p>
+  <p>Students type far slower than they talk, so they fall behind in lectures and lose their train of thought when writing. Built-in speech-to-text is full of "um", missing capitals and misspelled course terms, and the apps that fix this charge a monthly fee. These students need a free tool that turns what they say into clean text they can paste into Canvas, Word or an email.</p>
   <div class="persona">
     <b>Persona (synthetic): Jordan Reyes, 20, junior finance major</b>
-    <p>Takes five classes, sits through two 75-minute lectures most days, and writes three or four discussion posts a week. Types about 40 words per minute but talks at well over 100. Jordan's need: get thoughts down as fast as they can say them, and end up with clean text, without paying for another subscription.</p>
+    <p>Takes five classes and writes three or four discussion posts a week. Types about 40 words per minute but talks at well over 100. Needs to get thoughts down as fast as they can say them and end up with clean text, without another subscription.</p>
   </div>
-  <p><b>Role:</b> Student is the only role, so there is no role selector (the handout asks for one only when there is more than one role). <b>Secondary stakeholder:</b> the university's academic support or accessibility office, which hosts the tool by linking to it from its pages and points students to it. It has no screen and sends or receives no data in the system, so it is not on the DFDs.</p>
+  <p><b>Role:</b> Student is the only role, so there is no role selector. <b>Secondary stakeholder:</b> the university's academic support or accessibility office, which hosts a link to the tool and points students to it. It exchanges no data with the system, so it is not on the DFDs.</p>
 
   <h2 id="how-value">Value model: free service</h2>
   <ul>
-    <li><b>Who benefits:</b> students, who save typing time and pay nothing. BR-06 measures that benefit as minutes saved.</li>
-    <li><b>Who bears the cost:</b> one student developer's time to build and maintain it, and a little of the hosting office's staff time to point students to it. The files sit on free GitHub Pages, and the browser's speech recognition costs nothing to use.</li>
-    <li><b>What keeps it going:</b> running costs are close to zero, so it lasts as long as one maintainer keeps the rules in the code current and the office keeps linking to it.</li>
-    <li><b>Where it shows up:</b> constraints C-01 (free hosting, no server), C-02 ($0 budget, no paid services) and C-04 (one maintainer) come straight from the free model.</li>
+    <li><b>Who benefits:</b> students, who get clean text faster than typing it, for free.</li>
+    <li><b>Who bears the cost:</b> the student who built it, in time. Hosting on GitHub Pages and the browser's speech recognition cost nothing (C-01, C-02).</li>
+    <li><b>What keeps it going:</b> it costs nothing to run, so one person can keep it up, and the support office keeps a link to it so students can find it.</li>
   </ul>
 
   <h2 id="how-req">Requirements</h2>
@@ -202,18 +188,14 @@
   <table>
     <thead><tr><th>ID</th><th>Requirement</th><th>Screen</th><th>DFD</th></tr></thead>
     <tbody>
-      <tr><td>FR-01</td><td>The system shall capture the student's speech from the microphone, show it as a raw transcript with one line per pause, and show the microphone status (Ready, Listening, Stopped or Mic unavailable).</td><td>Dictate</td><td>1.0</td></tr>
-      <tr><td>FR-02</td><td>The system shall accept typed or pasted text in the same box when the microphone is unavailable, blocked or not wanted, and shall let the student clear the draft and start again.</td><td>Dictate</td><td>1.0</td></tr>
-      <tr><td>FR-03</td><td>The system shall clean the raw transcript by applying dictionary fixes, removing fillers and words said twice in a row, and fixing capitals and end punctuation, and shall show how many of each change it made.</td><td>Dictate</td><td>2.0</td></tr>
-      <tr><td>FR-04</td><td>The system shall save a note with a title, type, source (spoken or typed), word count and date, using the text as the student proofread it.</td><td>Dictate</td><td>3.0</td></tr>
-      <tr><td>FR-05</td><td>The system shall search saved notes for a word or phrase (up to 100 characters) in the title or text, and filter them by note type.</td><td>Notes</td><td>4.0</td></tr>
-      <tr><td>FR-06</td><td>The system shall copy a saved note's text to the clipboard or download it as a .txt file, and shall say so if the browser blocks copying.</td><td>Notes</td><td>4.0</td></tr>
-      <tr><td>FR-07</td><td>The system shall delete a saved note only after the student confirms.</td><td>Notes</td><td>4.0</td></tr>
-      <tr><td>FR-08</td><td>The system shall let the student add, edit and delete dictionary entries, each a spoken phrase and its written form.</td><td>Dictionary</td><td>7.0</td></tr>
-      <tr><td>FR-09</td><td>The system shall show a usage summary: notes saved, words written, fillers and repeated words removed, minutes saved, spoken and typed notes, and notes by type.</td><td>Home</td><td>5.0</td></tr>
-      <tr><td>FR-10</td><td>The system shall show an error message that names the business rule ID whenever a transcript, note or dictionary entry breaks BR-01 to BR-05.</td><td>Dictate, Dictionary</td><td>2.0, 3.0, 7.0</td></tr>
-      <tr><td>FR-11</td><td>The system shall replace all notes and dictionary entries with the sample data when the student presses Reset demo data and confirms.</td><td>Every screen</td><td>6.0</td></tr>
-      <tr><td>FR-12</td><td>The system shall show the draft's status as it moves from Empty to Raw to Cleaned to Saved, and back to Raw if the raw text changes after cleaning.</td><td>Dictate</td><td>1.0, 2.0, 3.0</td></tr>
+      <tr><td>FR-01</td><td>The system shall turn the student's speech into a raw transcript, one line per pause, show the microphone status, and accept typed or pasted text in the same box instead.</td><td>Dictate</td><td>1.0</td></tr>
+      <tr><td>FR-02</td><td>The system shall clean the transcript by applying dictionary fixes, removing filler sounds, and giving each line a capital letter and a period, and shall show how many of each change it made.</td><td>Dictate</td><td>2.0</td></tr>
+      <tr><td>FR-03</td><td>The system shall save a note with a title, type, word count and date, using the text as the student proofread it.</td><td>Dictate</td><td>3.0</td></tr>
+      <tr><td>FR-04</td><td>The system shall search saved notes by a word or phrase, filter them by type, and copy, download or delete a note, deleting only after the student confirms.</td><td>Notes</td><td>4.0</td></tr>
+      <tr><td>FR-05</td><td>The system shall let the student add, edit and delete dictionary entries (word fixes).</td><td>Dictionary</td><td>6.0</td></tr>
+      <tr><td>FR-06</td><td>The system shall show a summary of the saved notes: how many, total words, fillers removed, and notes by type.</td><td>Home</td><td>4.0</td></tr>
+      <tr><td>FR-07</td><td>The system shall show an error message that names the business rule ID whenever an input breaks a business rule.</td><td>Dictate, Dictionary</td><td>2.0, 3.0, 6.0</td></tr>
+      <tr><td>FR-08</td><td>The system shall replace all notes and word fixes with the sample data when the student presses Reset demo data and confirms.</td><td>Every screen</td><td>5.0</td></tr>
     </tbody>
   </table>
 
@@ -221,11 +203,9 @@
   <table>
     <thead><tr><th>ID</th><th>Category</th><th>Requirement</th><th>How it is checked</th></tr></thead>
     <tbody>
-      <tr><td>NFR-01</td><td>Performance</td><td>Cleaning a 2,000-word transcript shall take less than 1 second.</td><td>Time the cleanup of a 2,000-word text in the browser (see Testing).</td></tr>
-      <tr><td>NFR-02</td><td>Usability</td><td>After the student presses Stop, a note shall be saved in 2 more clicks (Clean up, then Save note), plus typing a title and choosing a type.</td><td>Count the clicks on the Dictate screen.</td></tr>
-      <tr><td>NFR-03</td><td>Reliability</td><td>Saved notes and dictionary entries shall still be there after the page is reloaded or the browser is closed and reopened.</td><td>Save a note, reload, and check it is listed.</td></tr>
-      <tr><td>NFR-04</td><td>Privacy</td><td>FreeFlow Web shall send no request that carries note text, and shall store note text only in this browser's localStorage. Speech audio goes only to the browser's own speech service (C-03).</td><td>The browser's network log shows only the page's own files being loaded.</td></tr>
-      <tr><td>NFR-05</td><td>Portability</td><td>Every screen shall work at 375 pixels wide without the page scrolling sideways (a wide table may scroll inside its own box).</td><td>View each screen at 375 pixels wide.</td></tr>
+      <tr><td>NFR-01</td><td>Performance</td><td>Cleaning a 2,000-word transcript shall take less than 1 second.</td><td>Time it in the browser (see Testing).</td></tr>
+      <tr><td>NFR-02</td><td>Reliability</td><td>Saved notes and word fixes shall still be there after the page is reloaded.</td><td>Save a note, reload, and check it is listed.</td></tr>
+      <tr><td>NFR-03</td><td>Usability</td><td>Every screen shall work on a 375-pixel-wide phone screen without the page scrolling sideways.</td><td>View each screen at 375 pixels wide.</td></tr>
     </tbody>
   </table>
 
@@ -233,12 +213,10 @@
   <table class="rules">
     <thead><tr><th>ID</th><th>Rule</th><th>Why</th><th>Enforced in</th></tr></thead>
     <tbody>
-      <tr><td>BR-01</td><td>A note shall contain no filler sounds: um, uh, uhm, er, erm, ah or hmm (including stretched forms such as ummm).</td><td>Fillers are not part of what the student means; they are what makes raw dictation unusable.</td><td>2.3, 3.1, 7.0 (a filler cannot be a word fix)</td></tr>
-      <tr><td>BR-02</td><td>A transcript or note shall contain between 1 and 2,000 words.</td><td>An empty note is useless. 2,000 words is about 15 minutes of speech, so a longer dictation should be split into notes on one topic each.</td><td>2.1, 3.1, BPM exception</td></tr>
-      <tr><td>BR-03</td><td>Every saved note shall have a title of 1 to 60 characters and exactly one type: Lecture notes, Assignment draft, or Email or message.</td><td>So every note can be found later; 60 characters fits on one line of the Notes list.</td><td>3.1</td></tr>
-      <tr><td>BR-04</td><td>Each dictionary entry shall have a spoken phrase and a written form of 1 to 40 characters, and a spoken phrase shall have only one written form.</td><td>A phrase that meant two things could not be replaced automatically. Word fixes are short terms, not sentences.</td><td>7.0</td></tr>
-      <tr><td>BR-05</td><td>Every sentence in a note shall start with a capital letter, and the note shall end with a period, question mark or exclamation point.</td><td>Standard written English, so the text can be pasted straight into an assignment or email.</td><td>2.4, 3.1</td></tr>
-      <tr><td>BR-06</td><td>Time saved shall be counted only for spoken words: the time to type them at 45 words per minute, minus the time the microphone was on, never below zero.</td><td>Typed or pasted words save no time. 45 words per minute is a little faster than most students type (Jordan types 40), so the estimate stays on the low side. It is the same speed the FreeFlow Mac app uses.</td><td>5.0 (3.2 records the spoken words and mic time)</td></tr>
+      <tr><td>BR-01</td><td>A note shall contain no filler sounds: um, uh, er, erm, ah or hmm (including stretched forms such as ummm).</td><td>Fillers are not part of what the student means; they are what makes raw dictation messy.</td><td>2.3, 3.1</td></tr>
+      <tr><td>BR-02</td><td>A note shall contain between 1 and 2,000 words.</td><td>An empty note is useless, and 2,000 words (about 15 minutes of speech) is plenty for one note.</td><td>2.1, 3.1, BPM exception</td></tr>
+      <tr><td>BR-03</td><td>Every note shall have a title of 1 to 60 characters and exactly one type: Lecture notes, Assignment draft, or Email or message.</td><td>So every note can be found again; 60 characters fits on one line of the Notes list.</td><td>3.1</td></tr>
+      <tr><td>BR-04</td><td>Each dictionary entry shall have a spoken phrase and a written form of 1 to 40 characters, and a spoken phrase shall have only one written form.</td><td>A phrase that meant two things could not be replaced automatically; word fixes are short terms.</td><td>6.0</td></tr>
     </tbody>
   </table>
 
@@ -246,140 +224,94 @@
   <table>
     <thead><tr><th>ID</th><th>Constraint</th></tr></thead>
     <tbody>
-      <tr><td>C-01</td><td>Platform: the system shall run in a web browser from a public link with no sign-in, keeping data in localStorage, with no login and no database server (course rule). It is hosted free on GitHub Pages.</td></tr>
-      <tr><td>C-02</td><td>Budget: the system shall cost $0 to run and use no paid services, as the free value model requires. So cleanup uses fixed rules instead of an AI model; an AI service's secret key could not be hidden in a public web page anyway.</td></tr>
-      <tr><td>C-03</td><td>Technology: voice input shall use only the browser's built-in Web Speech API, with no paid or server-side speech service of our own. It is available in Chrome and Edge (and recent Safari); in browsers without it, such as Firefox, the student types or pastes instead.</td></tr>
-      <tr><td>C-04</td><td>Time and staff: the system shall be built and maintained by one student, with AI help, by December 4, 2026. The hosting office provides no developer time.</td></tr>
-      <tr><td>C-05</td><td>Data: the prototype shall use synthetic sample data only and be labeled as a prototype.</td></tr>
+      <tr><td>C-01</td><td>Platform: the system shall run in a web browser from a public link with no sign-in, keep its data in the browser's localStorage, and have no login or database server (course rule). It is hosted free on GitHub Pages.</td></tr>
+      <tr><td>C-02</td><td>Budget: the system shall cost $0 and use no paid services, as the free value model requires, so cleanup uses fixed rules instead of AI.</td></tr>
+      <tr><td>C-03</td><td>Technology: voice input shall use only the browser's built-in speech recognition (in Chrome, Edge and recent Safari). In other browsers the student types or pastes instead.</td></tr>
     </tbody>
   </table>
 
   <h2 id="how-functions">Functions</h2>
-  <p>Six functions, each of which takes input, checks it, processes it, and stores or shows a result. Together they cover all six function types in the handout: record creation (3, 5), search or filter (4), rule-driven calculation (2, 6), status change (1 and 3: the draft moves Empty → Raw → Cleaned → Saved, and the microphone Ready → Listening → Stopped), summary or report (6), and error handling that cites a business rule ID (2, 3, 5).</p>
+  <p>Each function takes input, checks it, processes it, and stores or shows a result. They cover five of the six function types in the handout (it asks for four): record creation, search or filter, rule-driven calculation, summary, and error handling that cites a rule ID. The microphone's Ready → Listening → Stopped is also a status change.</p>
   <table>
     <thead><tr><th>Function</th><th>Input → check → result</th><th>Function type</th><th>Req.</th><th>DFD</th></tr></thead>
     <tbody>
-      <tr><td>1. Dictate or type a draft</td><td>Speech or typed text → is the microphone available, and was any speech heard? → raw transcript, microphone status and draft status</td><td>Status change</td><td>FR-01, FR-02, FR-12</td><td>1.0</td></tr>
-      <tr><td>2. Clean up text</td><td>Raw transcript → BR-02 length check → cleaned text plus the count of each change</td><td>Rule-driven calculation; error citing BR-02</td><td>FR-03, FR-10</td><td>2.0</td></tr>
-      <tr><td>3. Save note</td><td>Title, type and proofread text → BR-01, BR-02, BR-03, BR-05 → new record in freeflow-notes; draft status becomes Saved</td><td>Record creation; status change; errors citing those rules</td><td>FR-04, FR-10, FR-12</td><td>3.0</td></tr>
-      <tr><td>4. Search and filter notes</td><td>Search words and a type → trimmed, up to 100 characters, known type → matching notes and a count</td><td>Search or filter</td><td>FR-05</td><td>4.0</td></tr>
-      <tr><td>5. Manage dictionary</td><td>Spoken phrase and written form → both filled in, BR-04 (length, no duplicates), BR-01 (no fillers) → entry added, edited or deleted</td><td>Record creation; errors citing BR-01, BR-04</td><td>FR-08, FR-10</td><td>7.0</td></tr>
-      <tr><td>6. Usage summary</td><td>Saved notes → skip malformed records → totals, minutes saved (BR-06), notes by type</td><td>Summary or report; rule-driven calculation</td><td>FR-09</td><td>5.0</td></tr>
+      <tr><td>1. Dictate or type</td><td>Speech or typed text → is the microphone available, and was any speech heard? → raw transcript and microphone status</td><td>Status change</td><td>FR-01</td><td>1.0</td></tr>
+      <tr><td>2. Clean up</td><td>Raw transcript → BR-02 → cleaned text and the count of each change</td><td>Rule-driven calculation; error citing BR-02</td><td>FR-02, FR-07</td><td>2.0</td></tr>
+      <tr><td>3. Save note</td><td>Title, type and proofread text → BR-01, BR-02, BR-03 → new record in freeflow-notes</td><td>Record creation; error citing the rule</td><td>FR-03, FR-07</td><td>3.0</td></tr>
+      <tr><td>4. Find and manage notes</td><td>Search words, a type, a chosen note → known type, delete confirmed → matching notes, copied or downloaded text, deleted note</td><td>Search or filter</td><td>FR-04</td><td>4.0</td></tr>
+      <tr><td>5. Manage dictionary</td><td>Spoken phrase and written form → BR-04 → word fix added, edited or deleted</td><td>Record creation; error citing BR-04</td><td>FR-05, FR-07</td><td>6.0</td></tr>
+      <tr><td>6. Summary</td><td>Saved notes → skip broken records → totals and notes by type</td><td>Summary or report</td><td>FR-06</td><td>4.0</td></tr>
     </tbody>
   </table>
-  <p class="small"><b>Supporting actions</b> (not counted among the six): copy, download or delete a note (FR-06, FR-07, DFD 4.0), and reset demo data (FR-11, DFD 6.0).</p>
+  <p class="small">Reset demo data (FR-08, DFD 5.0) supports the prototype and is not counted among the six.</p>
 
   <h2 id="how-bpm">BPM: one discussion post, start to finish</h2>
   <figure>
-    <a href="diagrams/bpm.svg" target="_blank" rel="noopener"><img src="diagrams/bpm.svg" alt="BPM with a Student lane and a FreeFlow Web lane: plan the post, capture speech, clean up the text, proofread, decide whether any words are wrong, fix them and add a word fix, save, copy, paste into Canvas and submit. Exception path: the text breaks BR-02, so the system shows the error and the student fixes the draft length and cleans it again."></a>
+    <a href="diagrams/bpm.svg" target="_blank" rel="noopener"><img src="diagrams/bpm.svg" alt="BPM with a Student lane and a FreeFlow Web lane: plan the post, capture speech, clean up, proofread, decide whether any words are wrong, fix them by hand if so, save, copy, paste into Canvas and submit. Exception: the text breaks BR-02, so the system shows the error and the student dictates again."></a>
     <figcaption>BPM. Tool: Python diagram-as-code script (scripts/build-system-diagrams.py) written with Claude Code, exported as SVG.</figcaption>
   </figure>
-  <p>One post written by voice, from reading the prompt to submitting it on Canvas. Tan tasks are manual: they need the student's judgment and no system processing. White tasks are system-supported and name the DFD process they map to. The exclusive decision is "Any wrong words?". The exception path starts when Clean up finds the text breaks BR-02 (empty or over 2,000 words): the system shows the error, the student fixes the length, and the draft is cleaned again.</p>
-  <p><b>Why some tasks stay manual:</b> planning what to say, proofreading and submitting need the student's judgment. Rule-based cleanup cannot tell whether a word was misheard, and submitting to Canvas happens outside this system. The repetitive, rule-based tasks are automated: capturing speech, cleaning, saving and copying. Adding a word fix is optional; it helps the next note, not this one.</p>
+  <p>Tan tasks are manual: they need the student's judgment. White tasks are done with the system and name the DFD process they map to. The decision is "Any wrong words?". The exception path starts when Clean up finds the text breaks BR-02 (empty or over 2,000 words): the system shows the error and the student dictates again. Planning, proofreading and submitting stay manual because they need judgment that fixed rules cannot give.</p>
 
   <h2 id="how-dfd">Data flow diagrams</h2>
   <figure>
-    <a href="diagrams/context.svg" target="_blank" rel="noopener"><img src="diagrams/context.svg" alt="Context diagram: one process, FreeFlow Web, with two external entities, the Student and the Browser Speech Service, and every flow crossing the boundary."></a>
+    <a href="diagrams/context.svg" target="_blank" rel="noopener"><img src="diagrams/context.svg" alt="Context diagram: one process, FreeFlow Web, with two external entities, the Student and the Browser Speech Service, and the flows between them."></a>
     <figcaption>Context diagram. Tool: Python diagram-as-code script (scripts/build-system-diagrams.py) written with Claude Code, exported as SVG.</figcaption>
   </figure>
-  <p>One process for the whole system, two external entities (the Student and the browser's speech service), and the 18 flows that cross the boundary. No data stores.</p>
+  <p>One process, two external entities (the Student and the browser's speech service) and the 13 flows that cross the boundary. No data stores.</p>
   <figure>
-    <a href="diagrams/level0.svg" target="_blank" rel="noopener"><img src="diagrams/level0.svg" alt="Level-0 DFD with seven processes: 1.0 Capture Speech, 2.0 Clean Up Text, 3.0 Save Note, 4.0 Find, Export and Delete Notes, 5.0 Summarize Usage, 6.0 Reset Demo Data, 7.0 Manage Dictionary, and two data stores, D1 freeflow-notes and D2 freeflow-dictionary."></a>
+    <a href="diagrams/level0.svg" target="_blank" rel="noopener"><img src="diagrams/level0.svg" alt="Level-0 DFD with six processes: 1.0 Capture Speech, 2.0 Clean Up Text, 3.0 Save Note, 4.0 Review Notes, 5.0 Reset Demo Data, 6.0 Manage Dictionary, and two data stores, D1 freeflow-notes and D2 freeflow-dictionary."></a>
     <figcaption>Level-0 DFD. Tool: Python diagram-as-code script (scripts/build-system-diagrams.py) written with Claude Code, exported as SVG.</figcaption>
   </figure>
-  <p>Seven numbered processes and two data stores. It balances with the context diagram: the same 18 named flows cross the boundary. Rule Error Message is one flow on the context diagram but comes from three processes here (2.0, 3.0 and 7.0), so it is drawn three times. The rules each process enforces are noted under its name. Transcript Details hops over Dictionary Entries where the two lines cross. Process 6.0 builds the sample notes with the same cleanup rules as 2.0.</p>
+  <p>Six processes and two data stores. It balances with the context diagram: the same 13 named flows cross the boundary. Status Message (a confirmation, or an error naming a rule) leaves several processes, so it is drawn more than once. Each process notes the business rules it enforces.</p>
   <figure>
-    <a href="diagrams/level1-2.svg" target="_blank" rel="noopener"><img src="diagrams/level1-2.svg" alt="Level-1 DFD for process 2.0 Clean Up Text: 2.1 Check Length, 2.2 Apply Dictionary, 2.3 Remove Fillers and Repeats, 2.4 Fix Capitals and Punctuation."></a>
+    <a href="diagrams/level1-2.svg" target="_blank" rel="noopener"><img src="diagrams/level1-2.svg" alt="Level-1 DFD for process 2.0 Clean Up Text: 2.1 Check Length, 2.2 Apply Dictionary, 2.3 Remove Fillers, 2.4 Fix Capitals and Periods."></a>
     <figcaption>Level-1 DFD for 2.0 Clean Up Text. Tool: Python diagram-as-code script (scripts/build-system-diagrams.py) written with Claude Code, exported as SVG.</figcaption>
   </figure>
-  <p>The four cleanup steps, the core of the system (BR-01, BR-02 and BR-05). It balances with its parent: Raw Transcript and Dictionary Entries come in; Cleaned Text Preview, Rule Error Message and Cleaned Draft go out.</p>
+  <p>The four cleanup steps. It balances with its parent: Raw Transcript and Dictionary Entries come in; Cleaned Text and Status Message go out.</p>
   <figure>
-    <a href="diagrams/level1-3.svg" target="_blank" rel="noopener"><img src="diagrams/level1-3.svg" alt="Level-1 DFD for process 3.0 Save Note: 3.1 Validate Note Details, 3.2 Build Note Record, 3.3 Store Note."></a>
+    <a href="diagrams/level1-3.svg" target="_blank" rel="noopener"><img src="diagrams/level1-3.svg" alt="Level-1 DFD for process 3.0 Save Note: 3.1 Validate Note, 3.2 Build Note Record, 3.3 Store Note."></a>
     <figcaption>Level-1 DFD for 3.0 Save Note. Tool: Python diagram-as-code script (scripts/build-system-diagrams.py) written with Claude Code, exported as SVG.</figcaption>
   </figure>
-  <p>Save Note is the process that enforces the most business rules (BR-01, BR-02, BR-03 and BR-05), because it checks the proofread text again before saving. It balances with its parent: Cleaned Draft, Transcript Details, and Title, Type and Proofread Text come in; Note Record, Save Confirmation and Rule Error Message go out.</p>
+  <p>Save Note enforces the most business rules (BR-01, BR-02 and BR-03), because it checks the proofread text again before saving. It balances with its parent: Cleaned Text and Note Details come in; Note Record and Status Message go out.</p>
 
-  <h3>What the main data flows carry</h3>
+  <h3>What the flows carry</h3>
   <table>
     <thead><tr><th>Flow</th><th>Contents</th></tr></thead>
     <tbody>
-      <tr><td>Raw Transcript</td><td>The words captured or typed, one line per pause.</td></tr>
-      <tr><td>Transcript Details</td><td>The raw transcript, how many of its words came from speech, and how many seconds the microphone was on.</td></tr>
-      <tr><td>Checked, Corrected and Trimmed Transcript</td><td>Inside 2.0: the text after each cleanup step, plus the counts of changes made so far.</td></tr>
-      <tr><td>Cleaned Draft</td><td>The cleaned text plus the counts of fillers, repeated words, dictionary fixes, and capital or end-mark fixes.</td></tr>
-      <tr><td>Title, Type and Proofread Text</td><td>What the student types, picks and edits before pressing Save note.</td></tr>
-      <tr><td>Note Record</td><td>One record of D1, with the fields listed below.</td></tr>
-      <tr><td>Microphone Status</td><td>Ready, Listening, Stopped or Mic unavailable, with a timer.</td></tr>
-      <tr><td>Usage Summary</td><td>Totals from D1, with minutes saved worked out under BR-06.</td></tr>
+      <tr><td>Raw Transcript</td><td>The words spoken or typed, one line per pause, and the microphone status.</td></tr>
+      <tr><td>Checked, Corrected Transcript</td><td>Inside 2.0: the text after each step.</td></tr>
+      <tr><td>Transcript Without Fillers</td><td>Inside 2.0: the text, plus how many fillers were removed.</td></tr>
+      <tr><td>Cleaned Text</td><td>The cleaned words, plus how many fillers, dictionary fixes, and capitals or periods changed.</td></tr>
+      <tr><td>Note Details</td><td>The title, the type, and the text as the student proofread it.</td></tr>
+      <tr><td>Valid Note</td><td>Inside 3.0: the checked note details, plus the filler count.</td></tr>
+      <tr><td>Note Request</td><td>Search words, a type, or a copy, download or delete choice.</td></tr>
+      <tr><td>Notes and Summary</td><td>The matching notes, and the totals shown on Home.</td></tr>
+      <tr><td>Status Message</td><td>A confirmation, or an error that names the broken rule.</td></tr>
     </tbody>
   </table>
-
-  <h3>Diagram checks</h3>
-  <p><b>Checked by the diagram script every time it draws:</b></p>
-  <ul class="checks">
-    <li>Every process has at least one input and one output.</li>
-    <li>Every flow is named, and none runs entity to entity, store to store, or entity to store.</li>
-    <li>Level-0 balances with the context diagram, and each Level-1 balances with its parent. Numbering continues (2.1, 3.1).</li>
-    <li>Level-0 has 4 to 8 processes, and every business rule is noted on a Level-0 process.</li>
-    <li>A Level-1 explodes the process with the most business rules.</li>
-    <li>Every data store is read and written by a process, and its name matches the localStorage key in the code.</li>
-  </ul>
-  <p><b>Checked by eye:</b></p>
-  <ul class="checks">
-    <li>Every flow label is a noun phrase.</li>
-    <li>No gray holes: each process's outputs can be made from its inputs (see what the main data flows carry, above).</li>
-    <li>Every BPM task is marked manual or system-supported, and every system-supported task maps to a DFD process.</li>
-    <li>The exception path ends somewhere meaningful: back at Clean up with a fixed draft.</li>
-  </ul>
+  <p class="small">Where it lives in the code: <code>js/rules.js</code> holds the business rules, <code>js/speech.js</code> is 1.0, <code>js/cleanup.js</code> is 2.0, <code>js/app.js</code> is 3.0, 4.0, 6.0 and the screens, and <code>js/storage.js</code> holds D1, D2 and 5.0. The diagram script also checks the DFD rules (balancing, no black holes or miracles, store names matching the code) each time it draws.</p>
 
   <h2 id="how-data">Data stores</h2>
   <table>
     <thead><tr><th>Store</th><th>localStorage key</th><th>Key fields</th><th>Written by</th><th>Read by</th></tr></thead>
     <tbody>
-      <tr><td>D1</td><td><code>freeflow-notes</code></td><td><b>id</b>, title, type, source (voice or typed), rawText, cleanText, words, spokenWords, fillersRemoved, dictionaryFixes, micSeconds, createdAt</td><td>3.0, 4.0 (delete), 6.0</td><td>4.0, 5.0</td></tr>
-      <tr><td>D2</td><td><code>freeflow-dictionary</code></td><td><b>id</b>, spoken, written</td><td>6.0, 7.0</td><td>2.0, 7.0</td></tr>
+      <tr><td>D1</td><td><code>freeflow-notes</code></td><td><b>id</b>, title, type, cleanText, words, fillersRemoved, createdAt</td><td>3.0, 4.0 (delete), 5.0</td><td>4.0</td></tr>
+      <tr><td>D2</td><td><code>freeflow-dictionary</code></td><td><b>id</b>, spoken, written</td><td>5.0, 6.0</td><td>2.0, 6.0</td></tr>
     </tbody>
   </table>
-  <p class="small">On a first visit, process 6.0 seeds both stores with the synthetic sample data. Reset demo data runs it again.</p>
-
-  <h2 id="how-code">How the code maps to the diagrams</h2>
-  <table>
-    <thead><tr><th>File</th><th>What it holds</th></tr></thead>
-    <tbody>
-      <tr><td><code>js/rules.js</code></td><td>Business rules BR-01 to BR-06: the filler list and every limit, in one place.</td></tr>
-      <tr><td><code>js/speech.js</code></td><td>1.0 Capture Speech, using the browser's Web Speech API.</td></tr>
-      <tr><td><code>js/cleanup.js</code></td><td>2.0 Clean Up Text, one function for each of 2.1 to 2.4. Steps 2.3 and 2.4 go through the words one at a time.</td></tr>
-      <tr><td><code>js/storage.js</code></td><td>Data stores D1 and D2, the sample data, and 6.0 Reset Demo Data.</td></tr>
-      <tr><td><code>js/app.js</code></td><td>The screens, plus 3.0 Save Note (3.1 to 3.3), 4.0 Find, Export and Delete Notes, 5.0 Summarize Usage and 7.0 Manage Dictionary.</td></tr>
-      <tr><td><code>index.html</code>, <code>style.css</code></td><td>The five screens and how they look.</td></tr>
-    </tbody>
-  </table>
+  <p class="small">On a first visit, process 5.0 loads the synthetic sample data. Reset demo data runs it again.</p>
 
   <h2 id="how-tests">Testing</h2>
-  <p>Tests were run on November 30, 2026 by Claude Code, the AI tool used to build the system (see the AI log), in a Chromium browser. A test script clicks through every screen and checks 97 things, all of which passed. The script is <code>scripts/freeflow-web-ui-test.js</code> in the project's GitHub repository. Four independent AI reviewers also checked the system against the handout, and the issues they found were fixed.</p>
-  <ul class="checks">
-    <li>Every functional requirement, FR-01 to FR-12, works, including cancelling a delete and cancelling a reset.</li>
-    <li>Breaking BR-01, BR-02, BR-03, BR-04 or BR-05 shows an error that names the rule (FR-10). BR-06 is checked with worked examples.</li>
-    <li>Cleanup keeps real words that look like fillers ("the ER", "5 mm", "to err", "uh-huh"), keeps "i.e." and "p.m." from ending a sentence, and keeps a comma at the end of a line ("Hi Professor,").</li>
-    <li>NFR-01: cleaning a 2,000-word transcript took about 6 milliseconds, well under the 1-second limit.</li>
-    <li>NFR-02: after pressing Stop, a note is saved in 2 clicks (Clean up, Save note).</li>
-    <li>NFR-03: notes and dictionary entries were still there after the page was reloaded.</li>
-    <li>NFR-04: the page loaded only its own files (page, styles, scripts, diagrams); no request carried note text.</li>
-    <li>NFR-05: no screen scrolls sideways at 375 pixels wide.</li>
-    <li>The microphone was tested with a simulated speech service: listening, stopping, no speech heard, a blocked microphone, a browser with no speech recognition, and pressing Clear or Reset while listening.</li>
-    <li>Titles and note text that contain HTML are shown as plain text, never run as code.</li>
-  </ul>
+  <p>Tested on December 1, 2026 by Claude Code, the AI tool used to build the system (see the AI log). A test script, <code>scripts/freeflow-web-ui-test.js</code> in the project's GitHub repository, clicks through every screen and checks 86 things; all pass. Separately, cleaning 2,000 words took about 2 milliseconds (NFR-01), notes were still there after a reload (NFR-02), and no screen scrolled sideways at 375 pixels (NFR-03). The microphone was tested with a simulated speech service, not a real voice. Independent AI reviewers also checked the system against the handout twice.</p>
 
   <h2 id="how-limits">What this prototype cannot do</h2>
   <ul>
-    <li><b>It does not understand meaning.</b> Rule-based cleanup cannot fix a word the speech service misheard and cannot follow "scratch that". That is why proofreading is a manual task in the BPM.</li>
-    <li><b>Some real words look like fillers or repeats.</b> A lowercase "er" or "ah" in the middle of a sentence is removed, and a word that was meant to repeat, as in "had had", loses one copy. The student can put it back while proofreading.</li>
-    <li><b>A word fix replaces its phrase everywhere.</b> If "wack" is set to become "WACC", the slang word "wack" changes too, so word fixes should not be everyday words.</li>
-    <li><b>Sentence breaks come from pauses.</b> Each pause or line break ends a sentence unless the line ends with a comma. A long stretch without pausing stays one sentence. Only a short list of abbreviations (such as "e.g." and "vs.") is known.</li>
-    <li><b>It does not record the lecturer.</b> For lecture notes, the student speaks their own notes, for example in a break or right after class, or types them.</li>
-    <li><b>The microphone needs a browser with speech recognition</b> (C-03). In Chrome the browser sends the audio to Google's speech service to turn it into words; the note text itself stays in this browser.</li>
-    <li><b>Notes live in one browser on one device.</b> Clearing browser data deletes them, and there is no sync or backup.</li>
-    <li><b>No real accounts.</b> There is one role and no login, as the course requires.</li>
+    <li><b>It does not understand meaning.</b> It cannot fix a word the speech service misheard, which is why proofreading is a manual task in the BPM.</li>
+    <li><b>Clean up only fixes the start and end of each line.</b> Each pause becomes one sentence with a capital and a period; the middle of a line is left alone, and the result is one paragraph.</li>
+    <li><b>A lowercase "er" or "ah" is always treated as a filler.</b> A capitalized one in the middle of a sentence, such as "5 Ah", is kept.</li>
+    <li><b>The microphone needs a browser with speech recognition.</b> In Chrome the audio goes to Google's speech service; the note text itself stays in this browser.</li>
+    <li><b>It does not record the lecturer.</b> For lecture notes, the student speaks their own notes, for example right after class, or types them.</li>
+    <li><b>Notes live in one browser on one device,</b> with no sync or backup.</li>
   </ul>
   <p><a class="button" href="ai-log.html">Read the AI use log</a></p>
 
