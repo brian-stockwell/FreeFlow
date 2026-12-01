@@ -1,15 +1,27 @@
 #!/usr/bin/env python3
-"""Draws the FreeFlow Web DFDs and BPM as SVG and checks the DFD rules from the data they are drawn from.
+"""Draws the FreeFlow Web DFDs and BPM as SVG, then checks the DFD rules from the same data.
 
-Run from anywhere: scripts/build-system-diagrams.py
-Writes docs/system/diagrams/*.svg. Exits non-zero if a balancing or flow rule fails.
+Run from anywhere: python3 scripts/build-system-diagrams.py
+Writes docs/system/diagrams/*.svg. Exits non-zero if a rule check fails.
+
+Rules checked (from the course handout):
+  - every flow is named; no flow runs entity-to-entity, store-to-store or entity-to-store
+  - every process has an input and an output (no black holes, no miracles)
+  - the context diagram has no data stores
+  - Level-0 balances with the context diagram
+  - each Level-1 balances with its parent process on Level-0
+  - every data store is read and written by at least one process
+  - data store names match the localStorage keys in docs/system/js/storage.js exactly
 """
 import sys
 from html import escape
 from pathlib import Path
 
-OUT = Path(__file__).resolve().parent.parent / "docs" / "system" / "diagrams"
-INK, MAROON, TAN, PALE, GREY = "#222222", "#782F40", "#F3ECDD", "#FAF7F0", "#777777"
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "docs" / "system" / "diagrams"
+STORAGE_JS = ROOT / "docs" / "system" / "js" / "storage.js"
+
+INK, ACCENT, TAN, PALE, GREY = "#1f2328", "#5b3fd6", "#efeafd", "#f7f6fb", "#8a8f98"
 FONT = "Helvetica, Arial, sans-serif"
 
 
@@ -17,183 +29,186 @@ def text_lines(x, y, s, size, anchor="middle", weight="normal", fill=INK, halo=F
     rows = s.split("\n")
     y0 = y - (len(rows) - 1) * (size + 2) / 2
     halo_attr = ' stroke="#fff" stroke-width="4" paint-order="stroke"' if halo else ""
-    out = []
-    for i, row in enumerate(rows):
-        out.append(
-            f'<text x="{x}" y="{y0 + i * (size + 2):.1f}" font-size="{size}" text-anchor="{anchor}" '
-            f'dominant-baseline="middle" font-weight="{weight}" fill="{fill}"{halo_attr}>{escape(row)}</text>'
-        )
-    return "".join(out)
+    return "".join(
+        f'<text x="{x}" y="{y0 + i * (size + 2):.1f}" font-size="{size}" text-anchor="{anchor}" '
+        f'dominant-baseline="middle" font-weight="{weight}" fill="{fill}"{halo_attr}>{escape(row)}</text>'
+        for i, row in enumerate(rows)
+    )
+
+
+MARKERS = (
+    f'<defs><marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">'
+    f'<path d="M0 0 L10 5 L0 10 z" fill="{INK}"/></marker>'
+    f'<marker id="tail" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="8" markerHeight="8" orient="auto">'
+    f'<path d="M10 0 L0 5 L10 10 z" fill="{INK}"/></marker>'
+    f'<marker id="headx" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">'
+    f'<path d="M0 0 L10 5 L0 10 z" fill="{ACCENT}"/></marker></defs>'
+)
 
 
 class Diagram:
+    """One DFD. Shapes are drawn as they are added; flows are also kept for the rule checks."""
+
     def __init__(self, name, title, width, height):
         self.name, self.title, self.w, self.h = name, title, width, height
-        self.body, self.nodes, self.flows = [], {}, []
+        self.body, self.labels, self.nodes, self.flows = [], [], {}, []
 
-    def entity(self, key, label, x, y, w, h, ghost=False):
+    def entity(self, key, label, x, y, w, h):
         self.nodes[key] = "entity"
-        fill = "#fff" if ghost else TAN
-        dash = ' stroke-dasharray="6 4"' if ghost else ""
-        self.body.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="{fill}" stroke="{MAROON}" stroke-width="1.5"{dash}/>')
+        self.body.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="{TAN}" stroke="{ACCENT}" stroke-width="1.5"/>')
         self.body.append(text_lines(x + w / 2, y + h / 2, label, 14, weight="bold"))
 
-    def process(self, key, num, label, x, y, w, h, note=None, ghost=False):
-        self.nodes[key] = "ghost-process" if ghost else "process"
+    def process(self, key, label, x, y, w, h, note=None, ghost=False):
+        """A rounded box with the process number on top. ghost=True draws a neighbour from the parent diagram."""
+        self.nodes[key] = "ghost" if ghost else "process"
         dash = ' stroke-dasharray="6 4"' if ghost else ""
-        self.body.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="12" fill="#fff" stroke="{MAROON}" stroke-width="1.5"{dash}/>')
-        self.body.append(f'<line x1="{x}" y1="{y + 24}" x2="{x + w}" y2="{y + 24}" stroke="{MAROON}" stroke-width="1.2"{dash}/>')
-        self.body.append(text_lines(x + w / 2, y + 13, num, 13, weight="bold", fill=MAROON))
+        self.body.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="12" fill="#fff" stroke="{ACCENT}" stroke-width="1.5"{dash}/>')
+        self.body.append(f'<line x1="{x}" y1="{y + 24}" x2="{x + w}" y2="{y + 24}" stroke="{ACCENT}" stroke-width="1.2"{dash}/>')
+        self.body.append(text_lines(x + w / 2, y + 13, key, 13, weight="bold", fill=ACCENT))
         center = y + 24 + (h - 24) / 2 - (9 if note else 0)
         self.body.append(text_lines(x + w / 2, center, label, 14, weight="bold"))
         if note:
-            self.body.append(text_lines(x + w / 2, y + h - 13, note, 12, fill=MAROON))
+            self.body.append(text_lines(x + w / 2, y + h - 13, note, 12, fill=ACCENT))
 
-    def store(self, key, code, label, x, y, w, h=45):
+    def store(self, key, label, x, y, w, h=45):
+        """An open-ended data store: the D-number box, then the name between two lines."""
         self.nodes[key] = "store"
-        self.body.append(f'<rect x="{x}" y="{y}" width="46" height="{h}" fill="{TAN}" stroke="{MAROON}" stroke-width="1.5"/>')
-        self.body.append(f'<path d="M{x + 46} {y} H{x + w} M{x + 46} {y + h} H{x + w}" stroke="{MAROON}" stroke-width="1.5" fill="none"/>')
-        self.body.append(text_lines(x + 23, y + h / 2, code, 13, weight="bold", fill=MAROON))
+        self.store_names = getattr(self, "store_names", {})
+        self.store_names[key] = label
+        self.body.append(f'<rect x="{x}" y="{y}" width="46" height="{h}" fill="{TAN}" stroke="{ACCENT}" stroke-width="1.5"/>')
+        self.body.append(f'<path d="M{x + 46} {y} H{x + w} M{x + 46} {y + h} H{x + w}" stroke="{ACCENT}" stroke-width="1.5" fill="none"/>')
+        self.body.append(text_lines(x + 23, y + h / 2, key, 13, weight="bold", fill=ACCENT))
         self.body.append(text_lines(x + 46 + (w - 46) / 2, y + h / 2, label, 14, weight="bold"))
 
     def flow(self, src, dst, label, pts, at, both=False, anchor="middle"):
-        """pts run from src to dst. both=True is a read-before-update flow between a process and a store."""
+        """pts run from src to dst. both=True is a two-way flow (read and write) between a process and a store."""
         self.flows.append((src, dst, label.replace("\n", " "), both))
         path = "M" + " L".join(f"{x} {y}" for x, y in pts)
         start = ' marker-start="url(#tail)"' if both else ""
         self.body.append(f'<path d="{path}" fill="none" stroke="{INK}" stroke-width="1.3" marker-end="url(#head)"{start}/>')
-        self.labels = getattr(self, "labels", [])
         self.labels.append(text_lines(at[0], at[1], label, 13, anchor=anchor, halo=True))
 
     def svg(self):
-        labels = "".join(getattr(self, "labels", []))
         return (
             f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {self.w} {self.h}" width="{self.w}" height="{self.h}" '
-            f'role="img" aria-label="{escape(self.title)}" font-family="{FONT}">'
-            f'<title>{escape(self.title)}</title>'
-            f'<defs><marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">'
-            f'<path d="M0 0 L10 5 L0 10 z" fill="{INK}"/></marker>'
-            f'<marker id="tail" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="8" markerHeight="8" orient="auto">'
-            f'<path d="M10 0 L0 5 L10 10 z" fill="{INK}"/></marker></defs>'
-            f'<rect width="{self.w}" height="{self.h}" fill="#fff"/>' + "".join(self.body) + labels + "</svg>"
+            f'role="img" aria-label="{escape(self.title)}" font-family="{FONT}"><title>{escape(self.title)}</title>'
+            + MARKERS + f'<rect width="{self.w}" height="{self.h}" fill="#fff"/>'
+            + "".join(self.body) + "".join(self.labels) + "</svg>"
         )
 
 
-# ----- Context diagram -----
-ctx = Diagram("context", "Context diagram for FreeFlow Web", 1120, 620)
-ctx.entity("Student", "Student", 30, 100, 130, 480)
-ctx.entity("Coordinator", "Study Group\nCoordinator", 960, 190, 130, 280)
-ctx.entity("Speech", "Browser Speech\nService", 455, 12, 190, 55)
-ctx.process("0", "0", "FreeFlow Web\nSystem", 420, 110, 260, 470)
-for i, (label, inbound) in enumerate([
-    ("Spoken Audio", True), ("Typed Text", True), ("Cleanup Choices", True), ("Lecture Details", True), ("History Request", True),
-    ("Rule Error Message", False), ("Finished Text", False), ("Lecture Status", False), ("Study Notes", False),
-    ("History Results", False), ("Usage Report", False),
-]):
-    y = 130 + i * 42
+def side_flows(d, entity_x, proc_x, proc_y, items, label_x):
+    """Horizontal flows between the Student on the left and one process. items: (label, inbound, y offset)."""
+    for label, inbound, dy in items:
+        y = proc_y + dy
+        if inbound:
+            d.flow("Student", d.current, label, [(entity_x, y), (proc_x, y)], (label_x, y - 10))
+        else:
+            d.flow(d.current, "Student", label, [(proc_x, y), (entity_x, y)], (label_x, y - 10))
+
+
+# ===== Context diagram =====
+ctx = Diagram("context", "Context diagram for FreeFlow Web", 900, 640)
+ctx.entity("Student", "Student", 30, 60, 130, 560)
+ctx.entity("Speech", "Browser Speech\nService", 500, 10, 200, 56)
+ctx.process("0", "FreeFlow Web", 470, 120, 260, 500)
+CONTEXT_FLOWS = [
+    ("Speech", True), ("Typed Text", True), ("Raw Transcript", False), ("Cleaned Text Preview", False),
+    ("Rule Error Message", False), ("Note Details", True), ("Save Confirmation", False), ("Note Request", True),
+    ("Matching Notes", False), ("Exported Note Text", False), ("Usage Summary", False), ("Reset Request", True),
+    ("Reset Confirmation", False), ("Dictionary Change", True), ("Dictionary List", False),
+]
+for i, (label, inbound) in enumerate(CONTEXT_FLOWS):
+    y = 145 + i * 31
     if inbound:
-        ctx.flow("Student", "0", label, [(160, y), (420, y)], (290, y - 12))
+        ctx.flow("Student", "0", label, [(160, y), (470, y)], (315, y - 10))
     else:
-        ctx.flow("0", "Student", label, [(420, y), (160, y)], (290, y - 12))
-ctx.flow("0", "Speech", "Audio Stream", [(510, 110), (510, 67)], (500, 88), anchor="end")
-ctx.flow("Speech", "0", "Recognized Text", [(590, 67), (590, 110)], (600, 88), anchor="start")
-for y, label, inbound in [(230, "Dictionary Change", True), (290, "Dictionary Result", False),
-                          (350, "Settings Command", True), (410, "Settings and Purge Report", False)]:
-    if inbound:
-        ctx.flow("Coordinator", "0", label, [(960, y), (680, y)], (820, y - 12))
-    else:
-        ctx.flow("0", "Coordinator", label, [(680, y), (960, y)], (820, y - 12))
+        ctx.flow("0", "Student", label, [(470, y), (160, y)], (315, y - 10))
+ctx.flow("0", "Speech", "Audio Stream", [(560, 120), (560, 66)], (550, 93), anchor="end")
+ctx.flow("Speech", "0", "Recognized Words", [(640, 66), (640, 120)], (650, 93), anchor="start")
 
-# ----- Level-0 DFD -----
-l0 = Diagram("level0", "Level-0 DFD for FreeFlow Web", 1620, 680)
-l0.entity("Student", "Student", 30, 90, 120, 570)
-l0.entity("Speech", "Browser Speech\nService", 330, 12, 180, 56)
-l0.entity("Coordinator", "Study Group\nCoordinator", 1480, 150, 120, 420)
-l0.process("1.0", "1.0", "Capture\nDictation", 330, 130, 180, 100, note="BR-01, BR-02")
-l0.process("2.0", "2.0", "Clean and\nStore Text", 680, 130, 180, 100, note="BR-03, 04, 05, 06")
-l0.process("3.0", "3.0", "Maintain Course\nDictionary", 1000, 480, 180, 90, note="BR-07, BR-08")
-l0.process("4.0", "4.0", "Run Lecture\nSession", 330, 320, 180, 90, note="BR-09")
-l0.process("5.0", "5.0", "Review and\nReport History", 330, 540, 180, 90)
-l0.process("6.0", "6.0", "Maintain Settings\nand Retention", 1170, 150, 170, 90, note="BR-08, BR-10")
-l0.store("D1", "D1", "ff_dictations", 960, 300, 200)
-l0.store("D2", "D2", "ff_dictionary", 680, 320, 180)
-l0.store("D3", "D3", "ff_lectures", 530, 450, 180)
-l0.store("D4", "D4", "ff_settings", 1160, 30, 190)
+# ===== Level-0 DFD =====
+l0 = Diagram("level0", "Level-0 DFD for FreeFlow Web", 1040, 1010)
+l0.entity("Student", "Student", 30, 50, 120, 936)
+l0.entity("Speech", "Browser Speech\nService", 690, 50, 200, 96)
+PX, PW, PH = 330, 200, 96
+ROWS = {"1.0": 50, "2.0": 190, "3.0": 330, "4.0": 470, "5.0": 610, "6.0": 750, "7.0": 890}
+l0.process("1.0", "Capture Speech", PX, ROWS["1.0"], PW, PH)
+l0.process("2.0", "Clean Up Text", PX, ROWS["2.0"], PW, PH, note="BR-01, BR-02, BR-05")
+l0.process("3.0", "Save Note", PX, ROWS["3.0"], PW, PH, note="BR-02, BR-03")
+l0.process("4.0", "Find and\nExport Notes", PX, ROWS["4.0"], PW, PH)
+l0.process("5.0", "Summarize Usage", PX, ROWS["5.0"], PW, PH, note="BR-06")
+l0.process("6.0", "Reset Demo Data", PX, ROWS["6.0"], PW, PH)
+l0.process("7.0", "Manage Dictionary", PX, ROWS["7.0"], PW, PH, note="BR-04")
+l0.store("D1", "freeflow-notes", 680, 590, 230)
+l0.store("D2", "freeflow-dictionary", 680, 215, 250)
 
-l0.flow("Student", "1.0", "Spoken Audio", [(150, 150), (330, 150)], (240, 139))
-l0.flow("Student", "1.0", "Typed Text", [(150, 180), (330, 180)], (240, 169))
-l0.flow("1.0", "Student", "Rule Error Message", [(330, 212), (150, 212)], (240, 201))
-l0.flow("1.0", "Speech", "Audio Stream", [(390, 130), (390, 68)], (382, 99), anchor="end")
-l0.flow("Speech", "1.0", "Recognized Text", [(450, 68), (450, 130)], (458, 99), anchor="start")
-l0.flow("1.0", "2.0", "Validated\nTranscript", [(510, 180), (680, 180)], (595, 160))
-l0.flow("1.0", "4.0", "Lecture Segment", [(420, 230), (420, 320)], (430, 303), anchor="start")
-l0.flow("Student", "2.0", "Cleanup Choices", [(150, 255), (705, 255), (705, 230)], (250, 244))
-l0.flow("2.0", "Student", "Finished Text", [(735, 230), (735, 283), (150, 283)], (250, 272))
-l0.flow("D2", "2.0", "Dictionary\nEntries", [(760, 320), (760, 230)], (752, 278), anchor="end")
-l0.flow("2.0", "D2", "Term Usage\nCount", [(825, 230), (825, 320)], (833, 278), anchor="start")
-l0.flow("D4", "2.0", "Style Defaults", [(1160, 52), (770, 52), (770, 130)], (960, 41))
-l0.flow("2.0", "D1", "New Dictation\nRecord", [(860, 205), (1010, 205), (1010, 300)], (940, 184))
-l0.flow("Student", "4.0", "Lecture Details", [(150, 340), (330, 340)], (240, 329))
-l0.flow("4.0", "Student", "Lecture Status", [(330, 365), (150, 365)], (240, 354))
-l0.flow("4.0", "Student", "Study Notes", [(330, 392), (150, 392)], (240, 381))
-l0.flow("D2", "4.0", "Dictionary Entries", [(680, 342), (510, 342)], (595, 331))
-l0.flow("4.0", "D3", "Lecture Records", [(510, 392), (620, 392), (620, 450)], (628, 420), both=True, anchor="start")
-l0.flow("D3", "5.0", "Lecture Records", [(600, 495), (600, 565), (510, 565)], (610, 530), anchor="start")
-l0.flow("Student", "5.0", "History Request", [(150, 560), (330, 560)], (240, 549))
-l0.flow("5.0", "Student", "History Results", [(330, 586), (150, 586)], (240, 575))
-l0.flow("5.0", "Student", "Usage Report", [(330, 612), (150, 612)], (240, 601))
-l0.flow("5.0", "D1", "Dictation Records", [(510, 608), (900, 608), (900, 322), (960, 322)], (700, 597), both=True)
-l0.flow("6.0", "D4", "Settings", [(1255, 150), (1255, 75)], (1263, 112), both=True, anchor="start")
-l0.flow("6.0", "D1", "Dictation Records", [(1230, 240), (1230, 322), (1160, 322)], (1238, 281), both=True, anchor="start")
-l0.flow("Coordinator", "6.0", "Settings Command", [(1480, 175), (1340, 175)], (1410, 164))
-l0.flow("6.0", "Coordinator", "Settings and\nPurge Report", [(1340, 215), (1480, 215)], (1410, 240))
-l0.flow("3.0", "D2", "Dictionary Entries", [(1000, 525), (770, 525), (770, 365)], (850, 514), both=True)
-l0.flow("Coordinator", "3.0", "Dictionary Change", [(1480, 505), (1180, 505)], (1330, 494))
-l0.flow("3.0", "Coordinator", "Dictionary Result", [(1180, 545), (1480, 545)], (1330, 534))
+STUDENT_SIDE = {
+    "1.0": [("Speech", True, 22), ("Typed Text", True, 50), ("Raw Transcript", False, 78)],
+    "2.0": [("Cleaned Text Preview", False, 34), ("Rule Error Message", False, 66)],
+    "3.0": [("Note Details", True, 22), ("Save Confirmation", False, 50), ("Rule Error Message", False, 78)],
+    "4.0": [("Note Request", True, 22), ("Matching Notes", False, 50), ("Exported Note Text", False, 78)],
+    "5.0": [("Usage Summary", False, 50)],
+    "6.0": [("Reset Request", True, 34), ("Reset Confirmation", False, 66)],
+    "7.0": [("Dictionary Change", True, 22), ("Dictionary List", False, 50), ("Rule Error Message", False, 78)],
+}
+for key, items in STUDENT_SIDE.items():
+    l0.current = key
+    side_flows(l0, 150, PX, ROWS[key], items, 240)
 
-# ----- Level-1 for 1.0 -----
-l1a = Diagram("level1-1", "Level-1 DFD exploding process 1.0 Capture Dictation", 1400, 450)
-l1a.entity("Student", "Student", 30, 100, 130, 300)
-l1a.entity("Speech", "Browser Speech\nService", 320, 12, 190, 55)
-l1a.process("1.1", "1.1", "Receive Speech\nor Text", 320, 130, 190, 100)
-l1a.process("1.2", "1.2", "Validate Word\nLimits", 650, 130, 190, 100, note="BR-01, BR-02")
-l1a.process("1.3", "1.3", "Route\nTranscript", 980, 130, 170, 100)
-l1a.process("2.0", "2.0", "Clean and\nStore Text", 1240, 40, 140, 90, ghost=True)
-l1a.process("4.0", "4.0", "Run Lecture\nSession", 1240, 240, 140, 90, ghost=True)
-l1a.flow("Student", "1.1", "Spoken Audio", [(160, 155), (320, 155)], (240, 144))
-l1a.flow("Student", "1.1", "Typed Text", [(160, 205), (320, 205)], (240, 194))
-l1a.flow("1.1", "Speech", "Audio Stream", [(380, 130), (380, 67)], (372, 98), anchor="end")
-l1a.flow("Speech", "1.1", "Recognized Text", [(450, 67), (450, 130)], (458, 98), anchor="start")
-l1a.flow("1.1", "1.2", "Captured Text", [(510, 180), (650, 180)], (580, 169))
-l1a.flow("1.2", "1.3", "Checked Text", [(840, 180), (980, 180)], (910, 169))
-l1a.flow("1.2", "Student", "Rule Error Message", [(745, 230), (745, 350), (160, 350)], (450, 339))
-l1a.flow("1.3", "2.0", "Validated\nTranscript", [(1150, 160), (1195, 160), (1195, 85), (1240, 85)], (1195, 60))
-l1a.flow("1.3", "4.0", "Lecture\nSegment", [(1150, 200), (1195, 200), (1195, 285), (1240, 285)], (1195, 310))
+l0.flow("1.0", "Speech", "Audio Stream", [(530, 80), (690, 80)], (610, 70))
+l0.flow("Speech", "1.0", "Recognized Words", [(690, 118), (530, 118)], (610, 108))
+l0.flow("1.0", "2.0", "Raw Transcript", [(430, 146), (430, 190)], (440, 168), anchor="start")
+l0.flow("2.0", "3.0", "Cleaned Draft", [(430, 286), (430, 330)], (440, 308), anchor="start")
+l0.flow("D2", "2.0", "Dictionary Entries", [(680, 238), (530, 238)], (605, 228))
+l0.flow("3.0", "D1", "Note Record", [(530, 378), (860, 378), (860, 590)], (700, 368))
+l0.flow("4.0", "D1", "Note Deletion", [(530, 500), (780, 500), (780, 590)], (650, 490))
+l0.flow("D1", "4.0", "Note Records", [(720, 590), (720, 540), (530, 540)], (620, 530))
+l0.flow("D1", "5.0", "Note Records", [(740, 635), (740, 658), (530, 658)], (630, 648))
+l0.flow("6.0", "D1", "Sample Notes", [(530, 780), (860, 780), (860, 635)], (690, 770))
+l0.flow("6.0", "D2", "Sample Dictionary", [(530, 816), (970, 816), (970, 250), (930, 250)], (700, 806))
+l0.flow("7.0", "D2", "Dictionary Entries", [(530, 938), (1010, 938), (1010, 228), (930, 228)], (720, 928), both=True)
 
-# ----- Level-1 for 2.0 -----
-l1b = Diagram("level1-2", "Level-1 DFD exploding process 2.0 Clean and Store Text", 1360, 500)
-l1b.process("1.0", "1.0", "Capture\nDictation", 30, 60, 130, 90, ghost=True)
-l1b.entity("Student", "Student", 30, 270, 130, 190)
-l1b.process("2.1", "2.1", "Apply Course\nDictionary", 230, 215, 170, 100, note="BR-05")
-l1b.process("2.2", "2.2", "Remove Fillers and\nCheck Meaning", 530, 215, 180, 100, note="BR-04")
-l1b.process("2.3", "2.3", "Apply Destination\nStyle", 840, 215, 170, 100, note="BR-06")
-l1b.process("2.4", "2.4", "Save and\nReturn Text", 1130, 215, 170, 100, note="BR-03")
-l1b.store("D2", "D2", "ff_dictionary", 225, 60, 180)
-l1b.store("D4", "D4", "ff_settings", 835, 60, 180)
-l1b.store("D1", "D1", "ff_dictations", 1115, 60, 200)
-l1b.flow("1.0", "2.1", "Validated Transcript", [(160, 105), (195, 105), (195, 245), (230, 245)], (190, 170), anchor="middle")
-l1b.flow("Student", "2.1", "Cleanup Choices", [(160, 295), (230, 295)], (195, 330))
-l1b.flow("D2", "2.1", "Dictionary\nEntries", [(285, 105), (285, 215)], (277, 160), anchor="end")
-l1b.flow("2.1", "D2", "Term Usage\nCount", [(345, 215), (345, 105)], (353, 160), anchor="start")
-l1b.flow("2.1", "2.2", "Spelled Transcript\nand Choices", [(400, 265), (530, 265)], (465, 240))
-l1b.flow("2.2", "2.3", "Cleaned Draft\nand Choices", [(710, 265), (840, 265)], (775, 240))
-l1b.flow("D4", "2.3", "Style Defaults", [(925, 105), (925, 215)], (933, 160), anchor="start")
-l1b.flow("2.3", "2.4", "Styled Text", [(1010, 265), (1130, 265)], (1070, 254))
-l1b.flow("2.4", "D1", "New Dictation Record", [(1215, 215), (1215, 105)], (1223, 160), anchor="start")
-l1b.flow("2.4", "Student", "Finished Text", [(1215, 315), (1215, 420), (160, 420)], (690, 409))
+# ===== Level-1: explode 2.0 Clean Up Text (the process that enforces the most business rules) =====
+l1a = Diagram("level1-2", "Level-1 DFD exploding process 2.0 Clean Up Text", 1240, 460)
+l1a.process("1.0", "Capture Speech", 30, 40, 150, 80, ghost=True)
+l1a.entity("Student", "Student", 30, 300, 150, 130)
+l1a.store("D2", "freeflow-dictionary", 460, 40, 230)
+l1a.process("3.0", "Save Note", 1060, 30, 150, 80, ghost=True)
+l1a.process("2.1", "Check Length", 230, 180, 170, 100, note="BR-02")
+l1a.process("2.2", "Apply\nDictionary", 490, 180, 170, 100)
+l1a.process("2.3", "Remove Fillers\nand Repeats", 750, 180, 170, 100, note="BR-01")
+l1a.process("2.4", "Fix Capitals and\nPunctuation", 1010, 180, 170, 100, note="BR-05")
+l1a.flow("1.0", "2.1", "Raw Transcript", [(180, 80), (315, 80), (315, 180)], (250, 70))
+l1a.flow("2.1", "Student", "Rule Error Message", [(315, 280), (315, 330), (180, 330)], (250, 320))
+l1a.flow("2.1", "2.2", "Checked\nTranscript", [(400, 230), (490, 230)], (445, 205))
+l1a.flow("D2", "2.2", "Dictionary Entries", [(575, 85), (575, 180)], (585, 132), anchor="start")
+l1a.flow("2.2", "2.3", "Corrected\nTranscript", [(660, 230), (750, 230)], (705, 205))
+l1a.flow("2.3", "2.4", "Trimmed\nTranscript", [(920, 230), (1010, 230)], (965, 205))
+l1a.flow("2.4", "3.0", "Cleaned Draft", [(1135, 180), (1135, 110)], (1145, 145), anchor="start")
+l1a.flow("2.4", "Student", "Cleaned Text Preview", [(1095, 280), (1095, 400), (180, 400)], (640, 390))
+
+# ===== Level-1: explode 3.0 Save Note =====
+l1b = Diagram("level1-3", "Level-1 DFD exploding process 3.0 Save Note", 1100, 440)
+l1b.process("2.0", "Clean Up Text", 30, 40, 150, 80, ghost=True)
+l1b.entity("Student", "Student", 30, 230, 150, 180)
+l1b.store("D1", "freeflow-notes", 820, 30, 230)
+l1b.process("3.1", "Validate Note\nDetails", 280, 170, 190, 100, note="BR-02, BR-03")
+l1b.process("3.2", "Build Note\nRecord", 560, 170, 190, 100)
+l1b.process("3.3", "Store Note", 840, 170, 190, 100)
+l1b.flow("2.0", "3.1", "Cleaned Draft", [(180, 80), (375, 80), (375, 170)], (270, 70))
+l1b.flow("Student", "3.1", "Note Details", [(180, 250), (280, 250)], (230, 240))
+l1b.flow("3.1", "Student", "Rule Error Message", [(375, 270), (375, 345), (180, 345)], (280, 335))
+l1b.flow("3.1", "3.2", "Valid Note", [(470, 220), (560, 220)], (515, 210))
+l1b.flow("3.2", "3.3", "New Note\nRecord", [(750, 220), (840, 220)], (795, 200))
+l1b.flow("3.3", "D1", "Note Record", [(935, 170), (935, 75)], (945, 122), anchor="start")
+l1b.flow("3.3", "Student", "Save Confirmation", [(935, 270), (935, 390), (180, 390)], (560, 380))
+
+DFDS = (ctx, l0, l1a, l1b)
+LEVEL1 = (("2.0", l1a), ("3.0", l1b))
 
 
-# ----- Rule checks -----
+# ===== Rule checks =====
 def endpoints(flows):
     out = set()
     for src, dst, label, both in flows:
@@ -205,46 +220,48 @@ def endpoints(flows):
 
 def check():
     errors = []
-    for d in (ctx, l0, l1a, l1b):
+    for d in DFDS:
         kinds = d.nodes
         for src, dst, label, both in d.flows:
-            pair = {kinds[src], kinds[dst]}
-            if kinds[src] == kinds[dst] and kinds[src] in ("entity", "store"):
-                errors.append(f"{d.name}: {label} runs {kinds[src]} to {kinds[dst]}")
-            if pair == {"entity", "store"}:
-                errors.append(f"{d.name}: {label} runs entity to store")
+            a, b = kinds[src], kinds[dst]
+            if a == b and a in ("entity", "store"):
+                errors.append(f"{d.name}: '{label}' runs {a} to {b}")
+            if {a, b} == {"entity", "store"}:
+                errors.append(f"{d.name}: '{label}' runs entity to store")
             if not label.strip():
                 errors.append(f"{d.name}: unnamed flow {src}->{dst}")
         flows = endpoints(d.flows)
         for key, kind in kinds.items():
             if kind == "process":
                 if not any(s == key for s, _, _ in flows):
-                    errors.append(f"{d.name}: {key} is a black hole")
+                    errors.append(f"{d.name}: {key} has no output (black hole)")
                 if not any(t == key for _, t, _ in flows):
-                    errors.append(f"{d.name}: {key} is a miracle")
+                    errors.append(f"{d.name}: {key} has no input (miracle)")
 
-    # Context stays free of data stores.
     if any(k == "store" for k in ctx.nodes.values()):
         errors.append("context: has a data store")
 
-    # Level-0 must balance with the context diagram at the system boundary.
-    externals = {"Student", "Speech", "Coordinator"}
-    context_io = {(("0" if s == "0" else s), ("0" if t == "0" else t), l) for s, t, l in endpoints(ctx.flows)}
+    # Level-0 balances with the context diagram: same flows cross the system boundary.
+    externals = {k for k, v in ctx.nodes.items() if v == "entity"}
+    context_io = endpoints(ctx.flows)
     level0_io = {("0" if s not in externals else s, "0" if t not in externals else t, l)
                  for s, t, l in endpoints(l0.flows) if (s in externals) != (t in externals)}
     if context_io != level0_io:
         errors.append(f"Level-0 and context differ: {sorted(context_io ^ level0_io, key=str)}")
 
-    # Every Level-1 must balance with its parent's flows on Level-0.
-    for parent, child in (("1.0", l1a), ("2.0", l1b)):
+    # Each Level-1 balances with its parent: the same flows enter and leave the parent process.
+    for parent, child in LEVEL1:
         own = {k for k, v in child.nodes.items() if v == "process"}
+        bad = [k for k in own if not k.startswith(parent[0] + ".")]
+        if bad:
+            errors.append(f"Level-1 of {parent}: numbering does not continue from the parent: {bad}")
         l1_io = {(parent if s in own else s, parent if t in own else t, l)
                  for s, t, l in endpoints(child.flows) if (s in own) != (t in own)}
         parent_io = {(s, t, l) for s, t, l in endpoints(l0.flows) if parent in (s, t)}
         if l1_io != parent_io:
             errors.append(f"Level-1 of {parent} differs from its parent: {sorted(l1_io ^ parent_io, key=str)}")
 
-    # Every store is read and written by a process.
+    # Every store is read and written by at least one process.
     flows = endpoints(l0.flows)
     for key, kind in l0.nodes.items():
         if kind == "store":
@@ -252,98 +269,109 @@ def check():
                 errors.append(f"{key} is never read")
             if not any(t == key for _, t, _ in flows):
                 errors.append(f"{key} is never written")
+
+    # Store names match the localStorage keys in the code exactly.
+    code = STORAGE_JS.read_text() if STORAGE_JS.exists() else ""
+    for d in DFDS:
+        for key, name in getattr(d, "store_names", {}).items():
+            if f'"{name}"' not in code:
+                errors.append(f"{d.name}: store {key} '{name}' is not a localStorage key in {STORAGE_JS.name}")
     return errors
 
 
-# ----- BPM -----
+# ===== BPM: one discussion post written by voice, start to finish =====
 def bpm_svg():
-    w, h = 1600, 520
-    b = []
-    labels = []
+    w, h = 1600, 560
+    b, labels = [], []
 
     def arrow(pts, dashed=False):
         path = "M" + " L".join(f"{x} {y}" for x, y in pts)
         dash = ' stroke-dasharray="7 5"' if dashed else ""
-        color = MAROON if dashed else INK
-        marker = "headx" if dashed else "head"
+        color, marker = (ACCENT, "headx") if dashed else (INK, "head")
         b.append(f'<path d="{path}" fill="none" stroke="{color}" stroke-width="1.5"{dash} marker-end="url(#{marker})"/>')
 
     def task(x, y, label, tag):
-        system = tag != "manual"
-        fill = "#fff" if system else TAN
-        b.append(f'<rect x="{x}" y="{y}" width="160" height="72" rx="10" fill="{fill}" stroke="{MAROON}" stroke-width="1.5"/>')
-        b.append(text_lines(x + 80, y + 27, label, 14, weight="bold"))
-        b.append(text_lines(x + 80, y + 61, tag, 12, fill=MAROON))
+        manual = tag == "manual"
+        b.append(f'<rect x="{x}" y="{y}" width="160" height="72" rx="10" fill="{TAN if manual else "#fff"}" stroke="{ACCENT}" stroke-width="1.5"/>')
+        b.append(text_lines(x + 80, y + 28, label, 14, weight="bold"))
+        b.append(text_lines(x + 80, y + 61, tag, 12, fill=ACCENT))
 
-    # Lanes
-    for y, lh, name in [(40, 180, "Student"), (220, 280, "FreeFlow Web")]:
+    for y, lh, name in [(40, 190, "Student"), (230, 310, "FreeFlow Web")]:
         b.append(f'<rect x="20" y="{y}" width="{w - 40}" height="{lh}" fill="{PALE}" stroke="{GREY}"/>')
-        b.append(f'<rect x="20" y="{y}" width="36" height="{lh}" fill="{MAROON}"/>')
+        b.append(f'<rect x="20" y="{y}" width="36" height="{lh}" fill="{ACCENT}"/>')
         cx, cy = 38, y + lh / 2
         b.append(f'<text x="{cx}" y="{cy}" fill="#fff" font-size="14" font-weight="bold" text-anchor="middle" '
                  f'dominant-baseline="middle" transform="rotate(-90 {cx} {cy})">{name}</text>')
 
-    # Flows first, so the shapes sit on top.
-    arrow([(112, 130), (130, 130)])
-    arrow([(290, 130), (330, 130)])
-    arrow([(410, 166), (410, 280)])
-    arrow([(490, 316), (530, 316)])
-    arrow([(690, 316), (735, 316)])
-    arrow([(785, 316), (850, 316)])
-    arrow([(1010, 316), (1060, 316)])
-    arrow([(1140, 280), (1140, 166)])
-    arrow([(1220, 130), (1260, 130)])
-    arrow([(1420, 130), (1478, 130)])
-    arrow([(760, 341), (760, 418)], dashed=True)
-    arrow([(778, 436), (850, 436)], dashed=True)
-    arrow([(1010, 436), (1035, 436), (1035, 130), (880, 130)], dashed=True)
-    arrow([(720, 130), (490, 130)], dashed=True)
+    # Sequence flows first, so shapes sit on top of them.
+    arrow([(112, 130), (130, 130)])                         # start -> plan
+    arrow([(210, 166), (210, 300)])                         # plan -> capture
+    arrow([(290, 336), (360, 336)])                         # capture -> clean
+    arrow([(520, 336), (560, 336), (560, 130), (590, 130)])  # clean -> proofread
+    arrow([(750, 130), (785, 130)])                         # proofread -> decision
+    arrow([(835, 130), (870, 130)])                         # yes -> fix by hand
+    arrow([(950, 166), (950, 300)])                         # fix -> add word fix
+    arrow([(1030, 336), (1090, 336)])                       # add word fix -> save
+    arrow([(810, 155), (810, 420), (1170, 420), (1170, 372)])  # no -> save
+    arrow([(1250, 336), (1300, 336)])                       # save -> copy
+    arrow([(1380, 300), (1380, 166)])                       # copy -> paste and submit
+    arrow([(1460, 130), (1512, 130)])                       # submit -> end
+    # Exception path
+    arrow([(500, 392), (500, 440)], dashed=True)            # boundary event -> show error
+    arrow([(360, 476), (320, 476), (320, 130), (360, 130)], dashed=True)  # error -> shorten
+    arrow([(440, 166), (440, 300)], dashed=True)            # shorten -> clean again
 
-    # Start and end events
     b.append(f'<circle cx="94" cy="130" r="18" fill="#fff" stroke="{INK}" stroke-width="1.5"/>')
-    labels.append(text_lines(94, 165, "Start", 12))
-    b.append(f'<circle cx="1496" cy="130" r="18" fill="#fff" stroke="{INK}" stroke-width="4"/>')
-    labels.append(text_lines(1496, 165, "Text in use", 12))
+    labels.append(text_lines(94, 166, "Post to\nwrite", 12))
+    b.append(f'<circle cx="1530" cy="130" r="18" fill="#fff" stroke="{INK}" stroke-width="4"/>')
+    labels.append(text_lines(1530, 166, "Post\nsubmitted", 12))
 
-    task(130, 94, "Choose destination\nand mode", "manual")
-    task(330, 94, "Speak or\ntype text", "manual")
-    task(720, 94, "Fix the\ninput", "manual")
-    task(1060, 94, "Paste into\ndestination app", "manual")
-    task(1260, 94, "Proofread and\ncorrect", "manual")
-    task(330, 280, "Capture\ntranscript", "system-supported: DFD 1.0")
-    task(530, 280, "Validate\nword limits", "system-supported: DFD 1.0")
-    task(850, 280, "Clean and\nstyle text", "system-supported: DFD 2.0")
-    task(1060, 280, "Save dictation\nrecord", "system-supported: DFD 2.0")
-    task(850, 400, "Show error\nciting rule ID", "system-supported: DFD 1.0")
+    task(130, 94, "Read the prompt\nand plan the post", "manual")
+    task(360, 94, "Shorten or split\nthe draft", "manual")
+    task(590, 94, "Proofread the\ncleaned text", "manual")
+    task(870, 94, "Fix the words\nby hand", "manual")
+    task(1300, 94, "Paste into Canvas\nand submit", "manual")
+    task(130, 300, "Capture speech\nor typed text", "system-supported · DFD 1.0")
+    task(360, 300, "Clean up\nthe text", "system-supported · DFD 2.0")
+    task(360, 440, "Show error\nciting BR-02", "system-supported · DFD 2.0")
+    task(870, 300, "Add a word fix\nto the dictionary", "system-supported · DFD 7.0")
+    task(1090, 300, "Save the note with\ntitle and type", "system-supported · DFD 3.0")
+    task(1300, 300, "Copy the\nnote text", "system-supported · DFD 4.0")
 
     # Exclusive decision
-    b.append(f'<path d="M760 291 L785 316 L760 341 L735 316 z" fill="#fff" stroke="{MAROON}" stroke-width="1.8"/>')
-    labels.append(text_lines(760, 316, "X", 14, weight="bold", fill=MAROON))
-    labels.append(text_lines(760, 268, "Within limits?\n(BR-01, BR-02)", 13, weight="bold"))
-    labels.append(text_lines(818, 305, "Yes", 13, halo=True))
-    labels.append(text_lines(772, 376, "No", 13, anchor="start", halo=True))
+    b.append(f'<path d="M810 105 L835 130 L810 155 L785 130 z" fill="#fff" stroke="{ACCENT}" stroke-width="1.8"/>')
+    labels.append(text_lines(810, 130, "X", 14, weight="bold", fill=ACCENT))
+    labels.append(text_lines(810, 78, "Any wrong\nwords?", 13, weight="bold"))
+    labels.append(text_lines(852, 118, "Yes", 13, halo=True))
+    labels.append(text_lines(820, 200, "No", 13, anchor="start", halo=True))
 
-    # Exception event
-    b.append(f'<circle cx="760" cy="436" r="18" fill="#fff" stroke="{MAROON}" stroke-width="1.5"/>')
-    b.append(f'<circle cx="760" cy="436" r="14" fill="none" stroke="{MAROON}" stroke-width="1.5"/>')
-    labels.append(text_lines(760, 436, "!", 15, weight="bold", fill=MAROON))
-    labels.append(text_lines(745, 470, "Exception: rule violated", 13, anchor="middle", fill=MAROON, weight="bold", halo=True))
-    labels.append(text_lines(605, 119, "Retry", 13, fill=MAROON, halo=True))
+    # Exception: boundary event on "Clean up the text"
+    b.append(f'<circle cx="500" cy="380" r="12" fill="#fff" stroke="{ACCENT}" stroke-width="1.5"/>')
+    b.append(f'<circle cx="500" cy="380" r="9" fill="none" stroke="{ACCENT}" stroke-width="1.5"/>')
+    labels.append(text_lines(500, 381, "!", 12, weight="bold", fill=ACCENT))
+    labels.append(text_lines(520, 410, "Exception: empty or over\n2,000 words (BR-02)", 12, anchor="start", weight="bold", fill=ACCENT, halo=True))
+    labels.append(text_lines(450, 233, "Retry", 12, anchor="start", fill=ACCENT, halo=True))
 
+    # Legend
+    b.append(f'<rect x="1090" y="470" width="22" height="16" rx="3" fill="{TAN}" stroke="{ACCENT}"/>')
+    labels.append(text_lines(1120, 478, "manual task (no software)", 12, anchor="start"))
+    b.append(f'<rect x="1090" y="498" width="22" height="16" rx="3" fill="#fff" stroke="{ACCENT}"/>')
+    labels.append(text_lines(1120, 506, "system-supported task (maps to a DFD process)", 12, anchor="start"))
+    b.append(f'<path d="M1300 478 H1340" stroke="{ACCENT}" stroke-width="1.5" stroke-dasharray="7 5"/>')
+    labels.append(text_lines(1350, 478, "exception path", 12, anchor="start"))
+
+    title = "BPM: writing one discussion post by voice, start to finish"
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" role="img" '
-        f'aria-label="BPM for one dictation from start to finish" font-family="{FONT}">'
-        f'<title>BPM for one dictation from start to finish</title><defs>'
-        f'<marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="{INK}"/></marker>'
-        f'<marker id="headx" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="{MAROON}"/></marker>'
-        f'</defs><rect width="{w}" height="{h}" fill="#fff"/>' + "".join(b) + "".join(labels) + "</svg>"
+        f'aria-label="{title}" font-family="{FONT}"><title>{title}</title>' + MARKERS
+        + f'<rect width="{w}" height="{h}" fill="#fff"/>' + "".join(b) + "".join(labels) + "</svg>"
     )
 
 
 def main():
     errors = check()
     OUT.mkdir(parents=True, exist_ok=True)
-    for d in (ctx, l0, l1a, l1b):
+    for d in DFDS:
         (OUT / f"{d.name}.svg").write_text(d.svg())
     (OUT / "bpm.svg").write_text(bpm_svg())
     if errors:
@@ -351,7 +379,7 @@ def main():
         for e in errors:
             print(" -", e)
         sys.exit(1)
-    print("DFD rule check passed: flows, balancing and data stores are consistent.")
+    print("DFD rule check passed: flows, balancing, numbering, data stores and store names are consistent.")
 
 
 if __name__ == "__main__":
