@@ -3,105 +3,420 @@
 <title>FreeFlow Web AI Log</title>
 <link rel="stylesheet" href="style.css">
 <style>
-.log li { margin: 6px 0; overflow-wrap: anywhere; }
-.note { background: var(--warn-soft); border: 1px solid #f1dba0; border-radius: 10px; padding: 10px 14px; }
-.decisions td:first-child { white-space: normal; }
+.iteration { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; margin: 0 0 12px; }
+.iteration h3 { margin: 0 0 6px; }
+.iteration p { margin: 6px 0; }
+.iteration ul { margin: 6px 0; }
+.iteration .date { color: var(--muted); font-size: 14px; }
+.later { color: var(--muted); font-style: italic; }
+blockquote { margin: 6px 0; padding: 8px 12px; border-left: 4px solid var(--accent); background: var(--accent-soft); border-radius: 6px; }
+.meta-list { list-style: none; padding: 0; }
+.meta-list li { margin: 2px 0; }
 </style></head><body><main class="doc">
 <p><a href="index.html#how">← Back to How this system works</a></p>
-<h1>AI use log</h1>
-<p class="lead">All AI work on this project used Claude Code, Anthropic's coding assistant, in the Claude desktop app. The student's prompts are copied as written, including speech-to-text mistakes from dictating them. Where the student answered Claude's multiple-choice questions, the answers are listed as decisions.</p>
-
-<h2>Part 1: FreeFlow Web, this version (November 30, 2026)</h2>
-<h3>Prompts</h3>
-<ol class="log">
-<li>so this is the project that I have to do for my systems design class. I want to create a basic version of free flow. The, um, The whisper flow clone that I made on my computer. You can go and look at the chats that we&#x27;ve had to get more information on it. But, um, I&#x27;m also going to paste, um, the other part of this project where we have, there&#x27;s other requirements. Um, but I want you to create a basic version of free flow for the systems design class that has a very simple architecture that I can be able to verbally, um, defend an oral exam. But before we get started, I want you to ask as many clarifying questions as possible [The student pasted the project handout and the idea board&#x27;s list of 51 registered ideas.]</li>
-<li>Yes, start building</li>
-<li>What&#x27;s the update?</li>
-<li>Okay, keep on going until the end. Do not stop until you are done. Only stop if you have questions.</li>
-<li>Not now [answering whether to prepare oral defense notes]</li>
-<li>I want you to, uh, send out an agent team to look at the project requirements and what I created. Um, invalidate that everything in this satisfies the requirement for the project. and then flag anything that might need to be changed.</li>
-<li>Fix all of them</li>
-<li>Yes, re-check it</li>
-<li>In your opinion does this project have too much going on. Is it too complicated for the requirements. Is there a way to dumb down either the diagrams or explanations or both while still passing all requirements for the project?</li>
-<li>Yes, simplify it</li>
-</ol>
-
-<h3>Decisions the student made when Claude asked</h3>
-<table class="decisions">
-<thead><tr><th>Question</th><th>Student's answer</th></tr></thead>
-<tbody>
-<tr><td>What to do with the November 2 version</td><td>Completely redo it, simpler, at the same link</td></tr>
-<tr><td>How speech becomes text</td><td>Browser microphone, plus typing as a fallback</td></tr>
-<tr><td>How cleanup works</td><td>Simple rules, no AI</td></tr>
-<tr><td>Primary user group</td><td>Both lecture note-takers and students writing assignments</td></tr>
-<tr><td>Roles</td><td>Student only</td></tr>
-<tr><td>Features beyond dictate and clean</td><td>Saved history, personal dictionary, copy and download, simple stats</td></tr>
-<tr><td>Diagrams</td><td>Whatever the project needs (the handout requires context, Level-0, two Level-1s and a BPM)</td></tr>
-<tr><td>Code layout</td><td>A few small files, one per part of the DFD</td></tr>
-<tr><td>Value model and secondary stakeholder</td><td>Free service; a campus academic support or accessibility office</td></tr>
-<tr><td>Look</td><td>Like the FreeFlow Mac app</td></tr>
-<tr><td>Idea board</td><td>Claude filled in the form after the student approved the text and email; the student picked the value model and pressed Submit (registered as I-052)</td></tr>
-<tr><td>Git</td><td>Work on a new branch, class/freeflow-web-basic, then publish</td></tr>
-<tr><td>Oral defense notes</td><td>Not now; later</td></tr>
-<tr><td>Issues found by the review</td><td>Fix all of them</td></tr>
-<tr><td>Re-check the fixed version with a strict-grader reviewer</td><td>Yes</td></tr>
-<tr><td>Simplify the system instead of patching the new edge cases</td><td>Yes</td></tr>
-</tbody></table>
-
-<h3>What the AI did</h3>
-<p>First, Claude read the earlier sessions and the full handout, registered the idea text, rebuilt the system from scratch as five small script files, wrote the requirements, drew the diagrams with a Python script that also checks the DFD rules, and tested every function with a browser script.</p>
-<p>Then, at the student's request, Claude sent four AI reviewers to check the system against the handout independently: one for scope and screens, one for the requirements, one for the DFDs and BPM, and one acting as a strict grader. Claude confirmed each finding in the code before reporting it.</p>
-<p>After the fixes, a strict-grader reviewer re-checked the system and found new edge cases in the more detailed cleanup rules. The student asked whether the project was too complicated; Claude said yes (it was about double the handout's minimum in every area) and, at the student's request, simplified it.</p>
-
-<h3>Changes the student asked for</h3>
-<ul>
-<li>Rebuild the November 2 version from scratch with a much simpler design, at the same public link.</li>
-<li>Fix everything the review flagged:
-  <ul>
-  <li>Business rules and constraints rewritten as "shall" statements, with the reason for each rule's limit.</li>
-  <li>Cleanup rewritten to go through the words one at a time. It no longer deletes real words such as "ER", "mm" or "err", keeps "i.e." and a comma at the end of a line, and counts only real changes.</li>
-  <li>Two everyday words ("excel", "canvas") removed from the sample dictionary.</li>
-  <li>Minutes saved count only spoken words. Clear and Save are disabled while the microphone is listening, and mic time is kept after a speech error.</li>
-  <li>Save re-checks the proofread text for fillers (BR-01) and capitals (BR-05).</li>
-  <li>DFDs: added the Transcript Details and Microphone Status flows, renamed Note Details to "Title, Type and Proofread Text", and listed what each main flow carries.</li>
-  <li>End page: a visible draft status (FR-12), six clearly counted functions, an honest testing section, and more limits.</li>
-  <li>This log: the Mac app prompts are summarized instead of quoted, since they belong to a different project.</li>
-  </ul>
-</li>
-<li>Simplify the system so it still passes every requirement with less to explain:
-  <ul>
-  <li>4 business rules instead of 6: the capital-letter rule and the minutes-saved rule were dropped.</li>
-  <li>8 functional requirements, 3 non-functional requirements and 3 constraints, each still above the handout's minimum.</li>
-  <li>Cleanup reduced to four simple steps: check length, apply word fixes, remove fillers, and give each line a capital and a period.</li>
-  <li>Removed the draft status, microphone timing and repeated-word removal.</li>
-  <li>Diagrams: the Level-0 has 6 processes and the context diagram 13 flows (down from 7 and 18); the BPM has 9 tasks (down from 11).</li>
-  <li>A shorter "How this system works" page that keeps every section the handout asks for.</li>
-  </ul>
-</li>
+<h1>FreeFlow Web: AI Development and Iteration Log</h1>
+<ul class="meta-list">
+  <li><b>Course:</b> Systems Design</li>
+  <li><b>Project:</b> FreeFlow Web</li>
+  <li><b>AI Tool:</b> Claude / Claude Code</li>
+  <li><b>Development Period:</b> November 2 – December 1, 2026</li>
 </ul>
 
-<h3>Decisions the student owns</h3>
-<p>The user group, the free value model, rule-based cleanup instead of AI, a single Student role, the four business rules and their limits (no filler sounds, 2,000 words per note, 60-character titles, 40-character word fixes), and keeping planning, proofreading and submitting as manual tasks.</p>
+<h2>1. Project Overview</h2>
+<p>FreeFlow Web is a simplified, browser-based version of FreeFlow, a Wispr Flow-inspired dictation application I previously developed for macOS. The purpose of this project was to adapt the original application into a smaller information system that satisfies the systems design project requirements while maintaining an architecture that I can understand and defend during an oral examination.</p>
+<p>Throughout development, I used AI to assist with requirements analysis, system design, implementation, documentation, testing, and revisions. The project underwent multiple iterations involving changes to its scope, functionality, business rules, process models, and technical implementation.</p>
+<p>The following entries summarize the documented development iterations and decisions rather than presenting reconstructed prompts as verbatim conversations.</p>
 
-<h2>Part 2: The first FreeFlow Web (November 2, 2026, replaced by Part 1)</h2>
-<ol class="log">
-<li>I&#x27;m going to submit this repo as a project for my systems class. If you go onto my ISM class in canvas and find the System making project you can see all of the requirements. I need you to go into canvas, find the project, build all requirements for the project and put it into one place for it. It&#x27;s going to ask for a dfd. Although you need to be right I don&#x27;t think you need to put in a lot of detail for the dfd mainly just the high level overview of how the processes work together. Ask any questions and as many as you want before you actually start.</li>
-<li>Signed in</li>
-<li>Decisions given to Claude&#x27;s questions: build a browser prototype instead of submitting the native Mac app; target lecture-heavy business students; use the microphone with a typed fallback; allow Claude to push to GitHub Pages, publish this log, and register the idea on the board.</li>
-<li>retype the idea board and press submit it just refreshed</li>
-</ol>
-<p><b>What the AI did:</b> read the handout, built a first browser version with seven screens and two roles, and published it. The idea board was broken that day, so the idea was not registered. The student later chose to replace this version with the simpler one in Part 1.</p>
+<h2>2. Development and Iteration Log</h2>
 
-<h2>Part 3: FreeFlow, the native Mac app that inspired it (summary)</h2>
-<p>FreeFlow Web is a simpler browser version of FreeFlow, a Mac dictation app the student built earlier with Claude Code. That work belongs to a different project, so it is summarized here rather than quoted.</p>
+<div class="iteration">
+  <h3>Iteration 1: Establishing the Project Concept</h3>
+  <p class="date">Date: November 2, 2026</p>
+  <p><b>My direction:</b> Adapt my existing FreeFlow Mac application into a project that satisfies the systems design assignment. Review the assignment requirements and ask clarifying questions before beginning development.</p>
+  <p><b>AI contribution:</b> Claude reviewed the assignment and identified the necessary system components, documentation, and diagrams.</p>
+  <p><b>Decision and outcome:</b> Rather than submitting the existing native application, I decided to create a browser-based prototype specifically for the course.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 2: Defining the Target Audience</h3>
+  <p><b>My direction:</b> Establish a specific user group for the system.</p>
+  <p><b>AI contribution:</b> Claude asked questions about the intended users and the problems the application would solve.</p>
+  <p><b>Decision and outcome:</b> The initial target audience was business students who frequently take lecture notes. This gave the system a more specific purpose than the original general-purpose dictation application.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 3: Selecting the Input Method</h3>
+  <p><b>My direction:</b> Preserve the speech-to-text functionality of the original FreeFlow application while making the system accessible through a browser.</p>
+  <p><b>AI contribution:</b> Claude helped establish the browser microphone as the primary input method.</p>
+  <p><b>Decision and outcome:</b> A typed-text fallback was included so users could still access the system's functionality without microphone access.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 4: Developing the Initial Prototype</h3>
+  <p><b>My direction:</b> Build the required system components and keep the data flow diagrams focused on high-level processes.</p>
+  <p><b>AI contribution:</b> Claude developed the first browser-based prototype, consisting of seven screens and two user roles.</p>
+  <p><b>Decision and outcome:</b> The first version was published through GitHub Pages and served as the foundation for evaluating the project's scope.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 5: Attempting Project Registration</h3>
+  <p><b>My direction:</b> Register the project on the class idea board.</p>
+  <p><b>AI contribution:</b> Claude assisted with preparing and entering the project information.</p>
+  <p><b>Issue identified:</b> The idea board refreshed unexpectedly, and the board itself was returning a server error, preventing successful registration.</p>
+  <p><b>Revision:</b> I requested that Claude reenter the information and attempt submission again. Registration was not successfully completed during this development session.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 6: Reconsidering the Original System Design</h3>
+  <p class="date">Date: November 30, 2026</p>
+  <p><b>My direction:</b> Completely rebuild the November 2 prototype with a simpler architecture that I could confidently explain during the oral examination.</p>
+  <p><b>AI contribution:</b> Claude reviewed the previous development sessions, existing application, assignment handout, and registered project ideas.</p>
+  <p><b>Decision and outcome:</b> I chose to replace the original browser prototype rather than continue expanding its existing architecture. The public project link would remain the same.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 7: Clarifying System Requirements</h3>
+  <p><b>My direction:</b> Ask as many clarifying questions as necessary before beginning the rebuild.</p>
+  <p><b>AI contribution:</b> Claude presented questions regarding system functionality, user roles, architecture, stakeholders, diagrams, and implementation.</p>
+  <p><b>Decision and outcome:</b> I established the major design decisions before authorizing development, reducing ambiguity about the intended system.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 8: Revising the Target Audience</h3>
+  <p><b>Issue identified:</b> The original target audience focused primarily on lecture note-taking.</p>
+  <p><b>Decision and outcome:</b> During requirements gathering, I expanded the intended audience to include both students taking lecture notes and students drafting written assignments.</p>
+  <p>This allowed the system to support two related academic activities without requiring separate user roles or substantially different processes.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 9: Simplifying User Roles</h3>
+  <p><b>Previous design:</b> Two user roles.</p>
+  <p><b>My decision:</b> Reduce the system to a single Student role.</p>
+  <p><b>Outcome:</b> The revised design reduced the number of user interactions and made the system's processes easier to model and explain.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 10: Selecting the Text Cleanup Method</h3>
+  <p><b>My decision:</b> Use simple, rule-based text cleanup instead of an AI-powered text processing service.</p>
+  <p><b>AI contribution:</b> Claude incorporated deterministic cleanup rules into the system design.</p>
+  <p><b>Outcome:</b> The cleanup process became easier to understand because its behavior was determined by predefined rules rather than an external AI model.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 11: Establishing the Functional Scope</h3>
+  <p><b>My direction:</b> Include useful supporting features without recreating every capability of the native FreeFlow application.</p>
+  <p><b>Decisions made:</b></p>
+  <ul>
+    <li>Microphone dictation.</li>
+    <li>Manual text input.</li>
+    <li>Text cleanup.</li>
+    <li>Saved note history.</li>
+    <li>Personal dictionary.</li>
+    <li>Copy and download functionality.</li>
+    <li>Basic statistics.</li>
+  </ul>
+  <p><b>Outcome:</b> These features established the functional scope of the rebuilt prototype.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 12: Defining the Value Model and Stakeholders</h3>
+  <p><b>AI contribution:</b> Claude asked how the system would provide value and who would benefit from it.</p>
+  <p><b>My decision:</b> FreeFlow Web would operate as a free service for students. A campus academic support or accessibility office would serve as a secondary stakeholder.</p>
+  <p><b>Outcome:</b> The system's value proposition focused on academic productivity and accessibility rather than generating revenue.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 13: Establishing the Technical Architecture</h3>
+  <p><b>My direction:</b> Organize the application into a small number of files that correspond to the major system processes.</p>
+  <p><b>AI contribution:</b> Claude implemented the rebuilt application using five small script files.</p>
+  <p><b>Outcome:</b> The implementation was organized into smaller components rather than unnecessarily combining the system's functionality into one large file.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 14: Establishing Version Control</h3>
+  <p><b>My decision:</b> Develop the rebuilt application on a separate Git branch named class/freeflow-web-basic.</p>
+  <p><b>AI contribution:</b> Claude carried out the development work using the new branch.</p>
+  <p><b>Outcome:</b> The revised system could be developed separately from the previous version before publication.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 15: Establishing the User Interface</h3>
+  <p><b>My direction:</b> Maintain a visual appearance similar to the original FreeFlow Mac application.</p>
+  <p><b>AI contribution:</b> Claude incorporated the original application's visual direction into the browser-based prototype.</p>
+  <p><b>Outcome:</b> The web application maintained its connection to the original FreeFlow concept while supporting a smaller set of features.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 16: Completing Project Registration</h3>
+  <p><b>AI contribution:</b> Claude prepared the revised project description and entered the approved information into the idea board.</p>
+  <p><b>My contribution:</b> I approved the project information, selected the value model, and submitted the registration.</p>
+  <p><b>Outcome:</b> FreeFlow Web was successfully registered as project I-052.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 17: Developing System Requirements</h3>
+  <p><b>AI contribution:</b> Claude documented the functional requirements, non-functional requirements, business rules, and system constraints.</p>
+  <p><b>Outcome:</b> The system's expected behavior and limitations were formally documented for comparison against the implemented application.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 18: Developing the System Models</h3>
+  <p><b>My direction:</b> Include all diagrams required by the assignment without introducing unnecessary complexity.</p>
+  <p><b>AI contribution:</b> Claude developed the following diagrams:</p>
+  <ul>
+    <li>Context diagram.</li>
+    <li>Level-0 data flow diagram.</li>
+    <li>Two Level-1 data flow diagrams.</li>
+    <li>Business process model.</li>
+  </ul>
+  <p>Claude also developed a Python script to generate the diagrams and check DFD rules.</p>
+  <p><b>Outcome:</b> The system's processes, data flows, and interactions were represented through the required models.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 19: Initial Implementation Testing</h3>
+  <p><b>AI contribution:</b> Claude used a browser testing script to test the implemented functions.</p>
+  <p><b>Outcome:</b> The initial implementation was evaluated before undergoing a broader review against the assignment requirements.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 20: Independent Requirements Review</h3>
+  <p><b>My prompt:</b></p>
+  <blockquote>I want you to, uh, send out an agent team to look at the project requirements and what I created. Um, invalidate that everything in this satisfies the requirement for the project. and then flag anything that might need to be changed.</blockquote>
+  <p><b>AI contribution:</b> Claude assigned four independent AI reviewers to evaluate different aspects of the project:</p>
+  <ul>
+    <li>System scope and screens.</li>
+    <li>Requirements and documentation.</li>
+    <li>Data flow diagrams and business process model.</li>
+    <li>Overall assignment compliance from the perspective of a strict grader.</li>
+  </ul>
+  <p>Claude checked the reviewers' findings against the actual implementation before reporting them.</p>
+  <p><b>My response:</b> I instructed Claude to fix all identified issues.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 21: Revising Business Rule Documentation</h3>
+  <p><b>Issue identified:</b> The business rules and constraints needed clearer and more consistent wording.</p>
+  <p><b>Revision:</b> Claude rewrote them as formal “shall” statements and included explanations for their limits.</p>
+  <p><b>Outcome:</b> The rules became more explicit and easier to evaluate against the system's actual behavior.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 22: Correcting Filler Word Removal</h3>
+  <p><b>Issue identified:</b> The text cleanup process could incorrectly remove legitimate words or expressions such as “ER,” “mm,” and “err.”</p>
+  <p><b>Revision:</b> Claude rewrote the cleanup process to evaluate words individually.</p>
+  <p><b>Outcome:</b> The revised implementation was designed to distinguish intended filler sounds from legitimate text more accurately.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 23: Correcting Punctuation Handling</h3>
+  <p><b>Issue identified:</b> The cleanup process could incorrectly modify abbreviations and punctuation.</p>
+  <p><b>Revision:</b> Claude adjusted the cleanup logic to preserve expressions such as “i.e.” and commas appearing at the end of lines.</p>
+  <p><b>Outcome:</b> The cleanup process better preserved the meaning and formatting of the original input.</p>
+  <p class="later">This detailed punctuation handling was later replaced during the final simplification: cleanup now leaves the middle of each line alone, which keeps abbreviations such as “i.e.” intact.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 24: Correcting Cleanup Statistics</h3>
+  <p><b>Issue identified:</b> The cleanup statistics did not consistently represent actual modifications.</p>
+  <p><b>Revision:</b> Claude changed the counting logic so that only genuine text modifications were counted.</p>
+  <p><b>Outcome:</b> The reported cleanup statistics more accurately reflected the work performed by the system.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 25: Revising the Sample Dictionary</h3>
+  <p><b>Issue identified:</b> Common words such as “excel” and “canvas” were included in the sample dictionary.</p>
+  <p><b>Revision:</b> These words were removed.</p>
+  <p><b>Outcome:</b> The sample dictionary was less likely to introduce unnecessary changes to ordinary student writing.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 26: Correcting Time-Saved Calculations</h3>
+  <p><b>Issue identified:</b> The minutes-saved statistic needed to distinguish spoken words from manually entered words.</p>
+  <p><b>Revision:</b> Claude modified the calculation to count only spoken words.</p>
+  <p><b>Outcome:</b> The statistic became more representative of the intended benefit of dictation.</p>
+  <p class="later">This feature was subsequently removed during a later iteration.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 27: Revising Microphone Interaction</h3>
+  <p><b>Issue identified:</b> Users could interact with certain controls while the microphone was actively listening.</p>
+  <p><b>Revision:</b> Claude disabled the Clear and Save functions during active microphone recording.</p>
+  <p><b>Outcome:</b> The revision prevented conflicting user actions during dictation.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 28: Handling Microphone Errors</h3>
+  <p><b>Issue identified:</b> A speech recognition error could cause microphone timing information to be lost.</p>
+  <p><b>Revision:</b> Claude modified the error-handling behavior to preserve the recorded microphone time.</p>
+  <p><b>Outcome:</b> The system handled interruptions more consistently.</p>
+  <p class="later">Microphone timing was later removed as part of the final simplification.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 29: Strengthening Save Validation</h3>
+  <p><b>Issue identified:</b> Proofreading could introduce text that no longer satisfied the cleanup-related business rules.</p>
+  <p><b>Revision:</b> Claude added validation when saving notes to recheck filler words under BR-01 and capitalization under BR-05.</p>
+  <p><b>Outcome:</b> The system evaluated the proofread version of a note rather than relying exclusively on the earlier cleanup process.</p>
+  <p class="later">When the capitalization rule (BR-05) was removed in the final simplification, Save kept only the filler re-check (BR-01), along with the title, type and length checks.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 30: Revising Data Flow Completeness</h3>
+  <p><b>Issue identified:</b> Certain interactions represented in the implementation were not sufficiently documented in the DFDs.</p>
+  <p><b>Revision:</b> Claude added the following data flows:</p>
+  <ul>
+    <li>Transcript Details.</li>
+    <li>Microphone Status.</li>
+  </ul>
+  <p><b>Outcome:</b> The diagrams more accurately represented the information exchanged between system components.</p>
+  <p class="later">Both flows were later removed in the final simplification: microphone timing was dropped, so Transcript Details was no longer needed, and the microphone status became part of the Raw Transcript flow.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 31: Improving Data Flow Labels</h3>
+  <p><b>Issue identified:</b> The label “Note Details” was too general to clearly communicate the information being transferred.</p>
+  <p><b>Revision:</b> The flow was renamed “Title, Type and Proofread Text.” Descriptions of the information carried by the major data flows were also added.</p>
+  <p><b>Outcome:</b> The diagrams became more descriptive and easier to interpret.</p>
+  <p class="later">In the final simplification the flow went back to the shorter name “Note Details,” and the “What the flows carry” table defines it as the title, the type and the proofread text.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 32: Improving Draft Status Visibility</h3>
+  <p><b>Issue identified:</b> The draft status associated with functional requirement FR-12 needed to be more visible.</p>
+  <p><b>Revision:</b> Claude added a visible draft status to the application.</p>
+  <p><b>Outcome:</b> The implementation more clearly reflected the documented requirement.</p>
+  <p class="later">The draft status feature was later removed when the system's requirements were simplified.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 33: Revising System Documentation</h3>
+  <p><b>Issue identified:</b> The documentation needed to communicate the system's functions, testing, and limitations more clearly.</p>
+  <p><b>Revision:</b> Claude explicitly identified six system functions, revised the testing section, and documented additional limitations.</p>
+  <p><b>Outcome:</b> The documentation provided a clearer account of the system's capabilities and the work performed during development.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 34: Conducting a Second Independent Review</h3>
+  <p class="date">Date: December 1, 2026</p>
+  <p><b>My prompt:</b></p>
+  <blockquote>Yes, re-check it</blockquote>
+  <p><b>AI contribution:</b> Claude used another strict-grader review to evaluate the revised application.</p>
+  <p><b>Issue identified:</b> The increasingly detailed text cleanup rules introduced additional edge cases.</p>
+  <p><b>Outcome:</b> The second review revealed that correcting individual issues was increasing the system's complexity.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 35: Reassessing Overall System Complexity</h3>
+  <p><b>My prompt:</b></p>
+  <blockquote>In your opinion does this project have too much going on. Is it too complicated for the requirements. Is there a way to dumb down either the diagrams or explanations or both while still passing all requirements for the project?</blockquote>
+  <p><b>AI contribution:</b> Claude evaluated the system's scope and determined that several areas substantially exceeded the assignment's minimum requirements.</p>
+  <p><b>My decision:</b> Simplify the overall system rather than continue adding logic to address increasingly specific edge cases.</p>
+  <p><b>Outcome:</b> The project shifted from feature expansion and correction toward reducing unnecessary complexity.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 36: Reducing Business Rules</h3>
+  <p><b>Previous design:</b> Six business rules.</p>
+  <p><b>Revision:</b> Reduced the system to four business rules by removing the standalone capitalization and minutes-saved rules.</p>
+  <p><b>Final business rules addressed:</b></p>
+  <ul>
+    <li>Removal of filler sounds.</li>
+    <li>Maximum note length of 2,000 words.</li>
+    <li>Maximum title length of 60 characters.</li>
+    <li>Maximum personal dictionary word-fix length of 40 characters.</li>
+  </ul>
+  <p><b>Outcome:</b> The business rules became easier to explain, implement, and validate.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 37: Simplifying Formal Requirements</h3>
+  <p><b>Revision:</b> Claude reduced the number of documented requirements to:</p>
+  <ul>
+    <li>Eight functional requirements.</li>
+    <li>Three non-functional requirements.</li>
+    <li>Three system constraints.</li>
+  </ul>
+  <p><b>Outcome:</b> The revised requirements remained above the assignment's stated minimums while reducing the amount of unnecessary documentation and functionality.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 38: Simplifying Text Cleanup</h3>
+  <p><b>Issue identified:</b> The detailed cleanup algorithm created unnecessary complexity and additional edge cases.</p>
+  <p><b>Revision:</b> The cleanup process was reduced to four main steps:</p>
+  <ul>
+    <li>Check the note length.</li>
+    <li>Apply personal dictionary word fixes.</li>
+    <li>Remove filler sounds.</li>
+    <li>Give each line a capital letter and a period.</li>
+  </ul>
+  <p><b>Outcome:</b> The process became easier to model and verbally explain.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 39: Removing Nonessential Features</h3>
+  <p><b>My direction:</b> Remove functionality that increased complexity without being necessary for the assignment.</p>
+  <p><b>Revision:</b> Claude removed:</p>
+  <ul>
+    <li>Draft status.</li>
+    <li>Microphone timing.</li>
+    <li>Repeated-word removal.</li>
+  </ul>
+  <p><b>Outcome:</b> The system retained its primary purpose without requiring additional state management, timing calculations, or complicated cleanup behavior.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 40: Simplifying the Context Diagram</h3>
+  <p><b>Previous design:</b> 18 data flows.</p>
+  <p><b>Revised design:</b> 13 data flows.</p>
+  <p><b>Outcome:</b> The context diagram became less crowded and focused more directly on the information exchanged between the system and its external environment.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 41: Simplifying the Level-0 DFD</h3>
+  <p><b>Previous design:</b> Seven processes.</p>
+  <p><b>Revised design:</b> Six processes.</p>
+  <p><b>Outcome:</b> The revised diagram provided a more concise representation of the system's major functions.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 42: Simplifying the Business Process Model</h3>
+  <p><b>Previous design:</b> 11 tasks.</p>
+  <p><b>Revised design:</b> Nine tasks.</p>
+  <p><b>Outcome:</b> The business process model became easier to follow while retaining the distinction between automated system activities and manual student activities.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 43: Preserving Manual User Activities</h3>
+  <p><b>My design decisions:</b> Planning, proofreading, and submitting academic work would remain manual student activities.</p>
+  <p><b>Outcome:</b> The system assists students with producing and organizing text without attempting to automate their entire academic workflow.</p>
+</div>
+
+<div class="iteration">
+  <h3>Iteration 44: Simplifying the Final Documentation</h3>
+  <p><b>My direction:</b> Reduce the complexity of the system explanations while retaining the required assignment sections.</p>
+  <p><b>AI contribution:</b> Claude shortened the “How this system works” page to reflect the simplified implementation and system models.</p>
+  <p><b>Outcome:</b> The final documentation became more appropriate for the scope of the project and its oral examination.</p>
+</div>
+
+<h2>3. Comparison of Development Versions</h2>
 <table>
-<thead><tr><th>Date</th><th>What the AI did on the Mac app</th></tr></thead>
-<tbody>
-<tr><td>Oct 19, 2026</td><td>Adjusted the dictation bar, improved the cleanup feature, fixed the hands-free mode, and added customizable sounds (15 prompts).</td></tr>
-<tr><td>Oct 20, 2026</td><td>Fixed speaker labels in transcripts, added a lecture mode, and wrote an interactive tutorial (7 prompts).</td></tr>
-<tr><td>Oct 22, 2026</td><td>Fixed false "no text field" errors, transcript scrolling, the dictation bar size, and a command error (6 prompts).</td></tr>
-<tr><td>Oct 27, 2026</td><td>Prepared the repository to be shared publicly with private files removed (1 prompt).</td></tr>
-<tr><td>Nov 2, 2026</td><td>Fixed a freeze when switching microphones (1 prompt).</td></tr>
-</tbody></table>
-<p class="note"><b>Gap in this log:</b> the earliest prompts that created the Mac app were not available when this log was written. The first saved prompt is from October 19, 2026, and the first commit in the repository is from October 20, 2026.</p>
+  <thead><tr><th>System Component</th><th>Earlier Design</th><th>Final Design</th></tr></thead>
+  <tbody>
+    <tr><td>User roles</td><td>2</td><td>1</td></tr>
+    <tr><td>Business rules</td><td>6</td><td>4</td></tr>
+    <tr><td>Level-0 DFD processes</td><td>7</td><td>6</td></tr>
+    <tr><td>Context diagram flows</td><td>18</td><td>13</td></tr>
+    <tr><td>BPM tasks</td><td>11</td><td>9</td></tr>
+    <tr><td>Functional requirements</td><td>More detailed</td><td>8</td></tr>
+    <tr><td>Non-functional requirements</td><td>More detailed</td><td>3</td></tr>
+    <tr><td>System constraints</td><td>More detailed</td><td>3</td></tr>
+    <tr><td>Text cleanup</td><td>Detailed rules and edge cases</td><td>Four main steps</td></tr>
+    <tr><td>Draft status</td><td>Included</td><td>Removed</td></tr>
+    <tr><td>Microphone timing</td><td>Included</td><td>Removed</td></tr>
+    <tr><td>Repeated-word removal</td><td>Included</td><td>Removed</td></tr>
+    <tr><td>Documentation</td><td>Extensive</td><td>Concise and requirements-focused</td></tr>
+  </tbody>
+</table>
+<p>The final system was not simply the first prototype produced by AI. It was the result of multiple design decisions, implementation changes, independent reviews, corrections, and scope reductions.</p>
 </main></body></html>
