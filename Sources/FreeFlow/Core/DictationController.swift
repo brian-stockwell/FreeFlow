@@ -216,7 +216,7 @@ final class DictationController {
         }
 
         let dictionary = Database.shared.activeDictionary()
-        var contextual = dictionary.filter { !$0.isSnippet }.map { $0.replacement ?? $0.phrase }
+        var contextual = SpeechSession.builtInHints + dictionary.filter { !$0.isSnippet }.map { $0.replacement ?? $0.phrase }
         contextual.append(contentsOf: [Settings.shared.userFirstName, Settings.shared.userLastName].filter { !$0.isEmpty })
 
         let session = SpeechSession(contextualStrings: contextual, timeIndexed: false)

@@ -344,7 +344,7 @@ final class MeetingRecorder {
     // MARK: - Helpers
 
     private func contextualStrings() -> [String] {
-        var c = Database.shared.activeDictionary().filter { !$0.isSnippet }.map { $0.replacement ?? $0.phrase }
+        var c = SpeechSession.builtInHints + Database.shared.activeDictionary().filter { !$0.isSnippet }.map { $0.replacement ?? $0.phrase }
         c.append(contentsOf: [Settings.shared.userFirstName, Settings.shared.userLastName].filter { !$0.isEmpty })
         return c
     }

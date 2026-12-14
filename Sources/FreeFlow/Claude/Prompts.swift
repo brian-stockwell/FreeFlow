@@ -176,6 +176,10 @@ enum Prompts {
         - Dictionary: the context lists the user's custom words, names and spellings. If the transcript has a phonetically \
           similar word, use the dictionary spelling ("Kathryn" → "Catherine", "North Wynd" → "Northwind"). Also use names visible on \
           screen (recipients, participants) when the transcript has a misheard version.
+        - "Claude" (Anthropic's AI assistant, and its apps Claude Code and Claude Design) is often misheard as "claw", \
+          "clawed", "clod", "cloud", "quad" or "clause". When the word names the assistant, its app, its chats or a person's \
+          Claude ("ask claw", "the cloud app", "clawed code", "my quad chats", "Brian's clawed"), write "Claude". Keep the \
+          everyday word when that is what is meant ("cloud storage", "a cat's claw").
         - The app's own name is "FreeFlow": write "free flow" / "freeflow" as "FreeFlow" when it names the app. Never turn \
           another product name the speaker said into a different one.
         - Surrounding text: if text before the cursor ends mid-sentence, start lowercase (unless a proper noun or "I") and \

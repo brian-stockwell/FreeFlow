@@ -82,7 +82,7 @@ enum SelfTest {
             print("asset status:", await SpeechEngine.assetStatus())
             let ok = try await SpeechEngine.ensureAssets { p in print(String(format: "download %.0f%%", p * 100)) }
             print("assets ready:", ok)
-            let session = SpeechSession(contextualStrings: ["Wispr", "Alex Rivera"], timeIndexed: true)
+            let session = SpeechSession(contextualStrings: SpeechSession.builtInHints + ["Wispr", "Alex Rivera"], timeIndexed: true)
             let format = await session.bestFormat()
             print("format:", format)
             let t0 = Date()

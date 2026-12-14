@@ -9,8 +9,23 @@ enum TextProcessor {
     }
 
     /// Applies snippet expansions and dictionary replacements. Case-insensitive, whole-word, longest phrase first.
+    /// Product names the recognizer reliably mishears, fixed even in raw mode. Only two-word phrases that can't be
+    /// everyday English ("the cat clawed" stays; Claude's cleanup handles a lone "claw" from context).
+    private static let knownMishearings: [(String, String)] = [
+        ("clawed code", "Claude Code"), ("claw code", "Claude Code"), ("clod code", "Claude Code"),
+        ("clawed design", "Claude Design"), ("claw design", "Claude Design"), ("clod design", "Claude Design"),
+        ("clawed app", "Claude app"), ("claw app", "Claude app"),
+    ]
+
     static func applyDictionary(_ input: String, entries: [DictionaryEntry]) -> Result {
         var text = input
+        for (heard, meant) in knownMishearings {
+            let pattern = "(?<![\\p{L}\\p{N}])" + NSRegularExpression.escapedPattern(for: heard) + "(?![\\p{L}\\p{N}])"
+            if let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) {
+                text = re.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text),
+                                                   withTemplate: NSRegularExpression.escapedTemplate(for: meant))
+            }
+        }
         var count = 0
         let candidates = entries
             .filter { !$0.isDeleted && $0.phrase.count >= 2 }
