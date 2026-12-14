@@ -51,7 +51,7 @@ final class InsightsViewModel {
         var speech = 0.0
         var cat: [AppCategory: Int] = [:]
         var apps: [String: Int] = [:]
-        for e in history where e.status == .formatted || e.status == .rawTranscript {
+        for e in history where e.status == .formatted || e.status == .rawTranscript || e.status == .localCleaned {
             d.totalWords += e.numWords
             if e.timestamp >= weekStart { d.wordsThisWeek += e.numWords }
             d.fixes += e.numWordsCorrected + e.numDictionaryReplacements

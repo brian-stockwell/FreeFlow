@@ -45,6 +45,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         HotkeyManager.shared.stop()
-        if MeetingRecorder.shared.isRecording { MeetingRecorder.shared.stop() }
+        if MeetingRecorder.shared.isRecording { MeetingRecorder.shared.stop(quitting: true) }
     }
 }

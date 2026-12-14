@@ -1,6 +1,12 @@
 import Foundation
 import GRDB
 
+/// Where FreeFlow keeps its files. Offline self-tests point it at a temp folder before anything reads it.
+enum AppPaths {
+    nonisolated(unsafe) static var support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("FreeFlow", isDirectory: true)
+}
+
 /// Single SQLite database for history, dictionary, notes, meetings, todos and usage.
 final class Database: Sendable {
     static let shared = Database()
@@ -10,8 +16,7 @@ final class Database: Sendable {
 
     private init() {
         let fm = FileManager.default
-        let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("FreeFlow", isDirectory: true)
+        let base = AppPaths.support
         try? fm.createDirectory(at: base, withIntermediateDirectories: true)
         for sub in ["audio", "meetings"] {
             try? fm.createDirectory(at: base.appendingPathComponent(sub), withIntermediateDirectories: true)
@@ -20,13 +25,14 @@ final class Database: Sendable {
         var config = Configuration()
         config.foreignKeysEnabled = true
         dbQueue = try! DatabaseQueue(path: base.appendingPathComponent("freeflow.sqlite").path, configuration: config)
-        try! migrator.migrate(dbQueue)
+        try! Self.migrator.migrate(dbQueue)
     }
 
     var audioDirectory: URL { supportDirectory.appendingPathComponent("audio") }
     var meetingsDirectory: URL { supportDirectory.appendingPathComponent("meetings") }
 
-    private var migrator: DatabaseMigrator {
+    /// Static so `--test-meeting-export` can migrate an in-memory database.
+    static var migrator: DatabaseMigrator {
         var m = DatabaseMigrator()
         m.registerMigration("v1") { db in
             try db.create(table: "history") { t in
@@ -160,6 +166,9 @@ final class Database: Sendable {
             try db.alter(table: "meetings") { t in
                 t.add(column: "kind", .text).notNull().defaults(to: MeetingKind.meeting.rawValue)
             }
+        }
+        m.registerMigration("v4-meeting-export") { db in
+            try db.alter(table: "meetings") { t in t.add(column: "exportPath", .text) }
         }
         return m
     }

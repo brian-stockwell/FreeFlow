@@ -28,7 +28,7 @@ final class MeetingDetector {
     private func tick() {
         guard Settings.shared.autoDetectMeetings else { return }
         let recorder = MeetingRecorder.shared
-        if recorder.isRecording || DictationController.shared.state != .idle { micBusySince = nil; return }
+        if recorder.isRecording || DictationController.shared.isBusy { micBusySince = nil; return }
 
         let busy = MeetingDetector.isMicInUse()
         if !busy {

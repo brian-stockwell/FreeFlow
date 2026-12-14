@@ -279,6 +279,12 @@ final class AudioRecorder: @unchecked Sendable {
         if let converted { onBuffer?(converted) }
     }
 
+    /// Closes the recording file now (stop() closes it on a background queue), so its header is written before
+    /// the app exits.
+    func closeFile() {
+        writeLock.withLock { fileClosed = true; file = nil }
+    }
+
     /// Stops capture without waiting for the audio system; returns (seconds since audio first arrived, seconds with
     /// speech energy). A duration of 0 means the mic never delivered anything.
     @discardableResult

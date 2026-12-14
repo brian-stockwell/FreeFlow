@@ -8,7 +8,7 @@ final class Settings {
     static let shared = Settings()
     private let d = UserDefaults.standard
 
-    // MARK: Models (cost-efficient defaults: Haiku everywhere except meeting summaries)
+    // MARK: Models (Sonnet for cleanup and meeting summaries, Haiku for Command Mode)
     var cleanupModel: String { didSet { d.set(cleanupModel, forKey: "cleanupModel") } }
     var commandModel: String { didSet { d.set(commandModel, forKey: "commandModel") } }
     var summaryModel: String { didSet { d.set(summaryModel, forKey: "summaryModel") } }
@@ -39,12 +39,14 @@ final class Settings {
     var transformsEnabled: Bool { didSet { d.set(transformsEnabled, forKey: "transformsEnabled") } }
     /// Wispr Polish rules (name → on/off).
     var polishRules: [String: Bool] { didSet { d.set(polishRules, forKey: "polishRules") } }
-    /// Transform id to run automatically on every cleaned (Fn+Ctrl) dictation before pasting; nil = off.
+    /// Transform id to run automatically on every cleaned (Fn) dictation before pasting; nil = off.
     var autoApplyTransformID: String? { didSet { d.set(autoApplyTransformID, forKey: "autoApplyTransformID") } }
 
     // MARK: Meetings
     var autoDetectMeetings: Bool { didSet { d.set(autoDetectMeetings, forKey: "autoDetectMeetings") } }
     var autoStartMeetings: Bool { didSet { d.set(autoStartMeetings, forKey: "autoStartMeetings") } }
+    /// Days to keep `audio.m4a` in each meeting's Documents folder; 0 = Forever.
+    var meetingAudioKeepDays: Int { didSet { d.set(meetingAudioKeepDays, forKey: "meetingAudioKeepDays") } }
 
     // MARK: System
     var launchAtLogin: Bool { didSet { d.set(launchAtLogin, forKey: "launchAtLogin") } }
@@ -66,7 +68,12 @@ final class Settings {
         func bool(_ k: String, _ def: Bool) -> Bool { d.object(forKey: k) == nil ? def : d.bool(forKey: k) }
         func int(_ k: String, _ def: Int) -> Int { d.object(forKey: k) == nil ? def : d.integer(forKey: k) }
 
-        cleanupModel = str("cleanupModel", "claude-haiku-5-5")
+        // Haiku was the cleanup default until round 7; move users still on it to Sonnet once, never again after.
+        if !d.bool(forKey: "cleanupModelMigratedToSonnet55") {
+            if d.string(forKey: "cleanupModel") == "claude-haiku-5-5" { d.set("claude-sonnet-5-5", forKey: "cleanupModel") }
+            d.set(true, forKey: "cleanupModelMigratedToSonnet55")
+        }
+        cleanupModel = str("cleanupModel", "claude-sonnet-5-5")
         commandModel = str("commandModel", "claude-haiku-5-5")
         summaryModel = str("summaryModel", "claude-sonnet-5-5")
         cleanupLevel = CleanupLevel(rawValue: str("cleanupLevel", "light")) ?? .light
@@ -91,6 +98,7 @@ final class Settings {
         autoApplyTransformID = d.string(forKey: "autoApplyTransformID")
         autoDetectMeetings = bool("autoDetectMeetings", true)
         autoStartMeetings = bool("autoStartMeetings", false)
+        meetingAudioKeepDays = int("meetingAudioKeepDays", 0)
         launchAtLogin = bool("launchAtLogin", true)
         soundsEnabled = bool("soundsEnabled", true)
         soundVolume = d.object(forKey: "soundVolume") == nil ? 0.15 : d.double(forKey: "soundVolume")
@@ -136,11 +144,14 @@ final class Settings {
 
     var apiKey: String {
         get {
+            let env = (ProcessInfo.processInfo.environment["ANTHROPIC_API_KEY"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            // Self-tests run as a freshly signed binary, so a Keychain read would prompt for the login password.
+            if SelfTest.isRequested { return env }
             let stored = Keychain.read(service: keychainService, account: keychainAccount)?
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             if !stored.isEmpty { return stored }
             // Fallback: environment variable (handy when launched from a terminal).
-            return (ProcessInfo.processInfo.environment["ANTHROPIC_API_KEY"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return env
         }
         set {
             // Keys pasted from the console often carry a trailing newline or quotes; strip them.

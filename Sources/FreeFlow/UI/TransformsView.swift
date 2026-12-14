@@ -70,7 +70,7 @@ struct TransformsView: View {
                     }
                 }
             } header: { Text("Auto apply after dictation") } footer: {
-                Text("Runs the chosen transform on every Fn+Ctrl cleanup before pasting. Adds about a second.")
+                Text("Runs the chosen transform on every cleaned-up dictation before pasting. Adds about a second.")
             }
 
             Section {

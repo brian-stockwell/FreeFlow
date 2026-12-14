@@ -42,7 +42,7 @@ struct StyleView: View {
     var body: some View {
         Form {
             Section {
-                Text("When you hold Fn+Ctrl, FreeFlow cleans up your words and matches the style to where you're typing.")
+                Text("When you hold Fn, FreeFlow cleans up your words and matches the style to where you're typing.")
                     .foregroundStyle(.secondary)
             }
 

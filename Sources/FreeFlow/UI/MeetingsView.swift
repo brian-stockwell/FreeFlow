@@ -33,7 +33,7 @@ final class MeetingsModel {
         guard let id else { return }
         segObs = ValueObservation
             .tracking { db in
-                try MeetingSegment.filter(Column("meetingId") == id).order(Column("startMs")).fetchAll(db)
+                try MeetingSegment.of(id).fetchAll(db)
             }
             .start(in: Database.shared.dbQueue, scheduling: .immediate, onError: { _ in },
                    onChange: { [weak self] s in MainActor.assumeIsolated { self?.segments = s } })
@@ -51,9 +51,7 @@ final class MeetingsModel {
     }
 
     func update(_ id: String, _ change: @escaping (inout Meeting) -> Void) {
-        try? Database.shared.write { db in
-            if var m = try Meeting.fetchOne(db, key: id) { change(&m); try m.update(db) }
-        }
+        Meeting.modify(id, change)
     }
 }
 
@@ -182,12 +180,16 @@ struct MeetingDetailView: View {
     @State private var newTask = ""
     @State private var followLive = true      // live transcript sticks to the newest line only while scrolled to the bottom
     @State private var userScrolling = false
+    @State private var folderMessage: String?
 
     private var isLive: Bool { recorder.isRecording && recorder.currentMeetingID == meeting.id }
     private var kind: MeetingKind { isLive ? recorder.kind : meeting.kind }
     private var kindBinding: Binding<MeetingKind> {
         Binding(get: { kind }, set: { k in
-            if isLive { recorder.setKind(k) } else { model.update(meeting.id) { $0.kind = k } }
+            if isLive { recorder.setKind(k) } else {
+                model.update(meeting.id) { $0.kind = k }
+                recorder.writeTranscriptFile(meeting.id)
+            }
         })
     }
     private var todos: [Todo] { model.todos.filter { $0.meetingId == meeting.id } }
@@ -214,7 +216,13 @@ struct MeetingDetailView: View {
         .onChange(of: meeting.title) { _, t in if t != title { title = t } }
         .confirmationDialog("Delete this meeting?", isPresented: $confirmDelete) {
             Button("Delete meeting", role: .destructive) { model.delete(meeting) }
-        } message: { Text("The summary, transcript and audio files will be removed.") }
+        } message: {
+            Text(meeting.exportPath == nil ? "The summary, transcript and audio will be removed."
+                 : "The summary and transcript are removed from FreeFlow. The meeting's folder in Documents › FreeFlow Meetings is kept.")
+        }
+        .alert("Meeting folder", isPresented: Binding(get: { folderMessage != nil }, set: { if !$0 { folderMessage = nil } })) {
+            Button("OK") { folderMessage = nil }
+        } message: { Text(folderMessage ?? "") }
     }
 
     private var header: some View {
@@ -225,8 +233,14 @@ struct MeetingDetailView: View {
                     .onSubmit { saveTitle() }
                     .onChange(of: title) { _, _ in saveTitle() }
                 Spacer()
+                Button { openFolder() } label: { Image(systemName: "folder") }
+                    .buttonStyle(.borderless)
+                    .help(meeting.exportPath == nil ? "Save transcript.md to Documents › FreeFlow Meetings and show it"
+                                                    : "Show this meeting's folder in Finder")
+                    .disabled(isLive || recorder.summarizingMeetingID == meeting.id)
                 Button { confirmDelete = true } label: { Image(systemName: "trash") }
-                    .buttonStyle(.borderless).help("Delete meeting").disabled(isLive)
+                    .buttonStyle(.borderless).help("Delete meeting")
+                    .disabled(isLive || recorder.summarizingMeetingID == meeting.id || recorder.exportingMeetingID == meeting.id)
             }
             HStack(spacing: 12) {
                 Label(meeting.createdAt.formatted(date: .long, time: .shortened), systemImage: "calendar")
@@ -241,6 +255,21 @@ struct MeetingDetailView: View {
                 .help(isLive ? "Tap Control to switch while recording" : "Click Regenerate to rewrite the summary for this mode")
             }
             .font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    /// Reveals the meeting's folder. An older meeting without one gets a folder with transcript.md (its audio is long gone).
+    private func openFolder() {
+        if let p = meeting.exportPath {
+            guard FileManager.default.fileExists(atPath: p) else {
+                folderMessage = "This meeting's folder was moved or deleted:\n\(p)"
+                return
+            }
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: p, isDirectory: true)])
+        } else if let folder = recorder.writeTranscriptFile(meeting.id, create: true) {
+            NSWorkspace.shared.activateFileViewerSelecting([folder])
+        } else {
+            folderMessage = recorder.lastError ?? "Couldn't save this meeting to Documents."
         }
     }
 

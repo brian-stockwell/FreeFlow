@@ -4,8 +4,8 @@ import GRDB
 // MARK: - Enums
 
 enum DictationMode: String, Codable, CaseIterable, Sendable {
-    case raw        // Fn: transcript only
-    case clean      // Fn+Ctrl: Claude cleanup + context formatting
+    case raw        // Fn+Ctrl: transcript only
+    case clean      // Fn: Claude cleanup + context formatting (on-device cleanup when Claude can't answer in time)
     case command    // Fn+Option: speak an edit instruction
     case transform  // hotkey transform of selected text (Polish, Prompt Engineer, custom)
 }
@@ -13,6 +13,7 @@ enum DictationMode: String, Codable, CaseIterable, Sendable {
 enum DictationStatus: String, Codable, Sendable {
     case formatted        // Claude cleanup applied and pasted
     case rawTranscript    // raw text pasted (raw mode, or fallback)
+    case localCleaned     // Claude unavailable, failed or too slow: LocalCleaner output pasted
     case dismissed        // cancelled by user
     case noAudio          // nothing transcribed
     case failed
@@ -176,6 +177,31 @@ struct Meeting: Codable, Identifiable, Hashable, FetchableRecord, PersistableRec
     var inputTokens: Int = 0
     var outputTokens: Int = 0
     var errorMessage: String? = nil
+    var exportPath: String? = nil        // ~/Documents/FreeFlow Meetings/<date> <title>/, named once and kept through renames
+
+}
+
+extension Meeting {
+    /// Re-reads the row inside the write and saves only the columns `change` changed, so a copy read earlier (before
+    /// a Claude call, say) never overwrites newer values. Returns the saved row, or nil if it was deleted.
+    @discardableResult
+    static func modify(_ id: String, in db: GRDB.Database, _ change: (inout Meeting) -> Void) throws -> Meeting? {
+        guard var m = try fetchOne(db, key: id) else { return nil }
+        try m.updateChanges(db) { change(&$0) }
+        return m
+    }
+
+    @discardableResult
+    static func modify(_ id: String, _ change: @escaping (inout Meeting) -> Void) -> Meeting? {
+        (try? Database.shared.write { db in try modify(id, in: db, change) }) ?? nil
+    }
+}
+
+extension MeetingSegment {
+    /// A meeting's segments in time order.
+    static func of(_ meetingId: String) -> QueryInterfaceRequest<MeetingSegment> {
+        filter(Column("meetingId") == meetingId).order(Column("startMs"))
+    }
 }
 
 struct MeetingSegment: Codable, Identifiable, Hashable, FetchableRecord, PersistableRecord, Sendable {
