@@ -23,6 +23,7 @@ final class MeetingDetector {
         timer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
+        timer?.tolerance = 1   // lets macOS batch this wake-up with others
     }
 
     private func tick() {

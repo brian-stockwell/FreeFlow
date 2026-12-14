@@ -22,9 +22,9 @@ final class FlowBarController {
     private var hideWork: DispatchWorkItem?
     private var hiddenUntil: Date?
     private var contentSize = CGSize(width: 52, height: 14)
-    private var pointerTimer: Timer?
-    private var hoverStart: Date?
-    private var hoverEnd: Date?
+    private var pointerMonitors: [Any] = []
+    private var pointerInside = false
+    private var hoverTimer: Timer?
     static let panelSize = CGSize(width: 480, height: 72)
 
     private init() {}
@@ -45,7 +45,9 @@ final class FlowBarController {
         panel.acceptsMouseMovedEvents = true
         panel.ignoresMouseEvents = true   // click-through until the pointer is over the pill
         panel.sharingType = .none
-        let host = NSHostingView(rootView: FlowBarView(model: model))
+        let host = FlowBarHostingView(rootView: FlowBarView(model: model))
+        host.sizingOptions = []   // the panel has a fixed size: no need to re-measure the content for it
+        host.onPointerMove = { [weak self] in self?.pointerMoved() }
         host.frame = panel.contentView!.bounds
         host.autoresizingMask = [.width, .height]
         panel.contentView = host
@@ -58,6 +60,7 @@ final class FlowBarController {
         if panel == nil { panel = makePanel(); startPointerTracking() }
         reposition()
         panel?.orderFrontRegardless()
+        pointerMoved()
     }
 
     func hide() { panel?.orderOut(nil) }
@@ -70,6 +73,7 @@ final class FlowBarController {
     func contentSizeChanged(_ size: CGSize) {
         guard size.width > 0, size.height > 0 else { return }
         contentSize = size
+        pointerMoved()   // the pill grew or shrank under a pointer that may not be moving
     }
 
     func reposition() {
@@ -88,31 +92,48 @@ final class FlowBarController {
         return NSRect(x: f.midX - contentSize.width / 2, y: f.minY, width: contentSize.width, height: contentSize.height)
     }
 
-    /// Polls the pointer: toggles click-through and drives hover expansion with small enter/leave delays.
+    /// Follows the pointer with mouse-move events instead of a timer, so nothing runs while the mouse
+    /// is still (a 30 Hz poll used to wake the app ~2.6 million times a day). The global monitor sees
+    /// moves headed for other apps; moves over the pill itself come from the host view's tracking area.
     private func startPointerTracking() {
-        pointerTimer?.invalidate()
-        pointerTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.pointerTick() }
-        }
+        pointerMonitors.forEach(NSEvent.removeMonitor)
+        pointerMonitors = []
+        let moves: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged]
+        if let m = NSEvent.addGlobalMonitorForEvents(matching: moves, handler: { [weak self] _ in
+            MainActor.assumeIsolated { self?.pointerMoved() }
+        }) { pointerMonitors.append(m) }
+        if let m = NSEvent.addLocalMonitorForEvents(matching: moves, handler: { [weak self] e in
+            MainActor.assumeIsolated { self?.pointerMoved() }
+            return e
+        }) { pointerMonitors.append(m) }
     }
 
-    private func pointerTick() {
+    /// Hot path (every mouse move, system-wide): one rect test, and nothing more unless the pointer
+    /// crossed the pill's edge. Toggles click-through at once; hover expansion follows after a short
+    /// enter / leave delay on a one-shot timer.
+    private func pointerMoved() {
         guard let panel, panel.isVisible else { return }
-        let p = NSEvent.mouseLocation
-        let inside = pillRect.insetBy(dx: -4, dy: -3).contains(p)
+        let inside = pillRect.insetBy(dx: -4, dy: -3).contains(NSEvent.mouseLocation)
         if panel.ignoresMouseEvents == inside { panel.ignoresMouseEvents = !inside }
-        let now = Date()
-        if inside {
-            hoverEnd = nil
-            if hoverStart == nil { hoverStart = now }
-            if !model.hovering, now.timeIntervalSince(hoverStart!) >= 0.22 { model.hovering = true }
-        } else {
-            hoverStart = nil
-            if model.hovering {
-                if hoverEnd == nil { hoverEnd = now }
-                if now.timeIntervalSince(hoverEnd!) >= 0.35 { model.hovering = false }
+        guard inside != pointerInside else { return }
+        pointerInside = inside
+        hoverTimer?.invalidate()
+        hoverTimer = nil
+        guard inside != model.hovering else { return }
+        let t = Timer(timeInterval: inside ? 0.22 : 0.35, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.hoverTimer = nil
+                // Re-check where the pointer is now: it may have left without an event reaching us.
+                let over = self.panel?.isVisible == true
+                    && self.pillRect.insetBy(dx: -4, dy: -3).contains(NSEvent.mouseLocation)
+                self.pointerInside = over
+                if self.model.hovering != over { self.model.hovering = over }
+                if let p = self.panel, p.ignoresMouseEvents == over { p.ignoresMouseEvents = !over }
             }
         }
+        RunLoop.main.add(t, forMode: .common)
+        hoverTimer = t
     }
 
     func clearMessage() {
@@ -151,6 +172,25 @@ final class FlowBarController {
     }
 }
 
+/// Reports pointer moves over the panel. A never-key panel gets no mouse-moved events through the
+/// event monitors once it takes mouse events (pointer on the pill); an always-active tracking area does.
+final class FlowBarHostingView<V: View>: NSHostingView<V> {
+    var onPointerMove: (() -> Void)?
+    private var tracking: NSTrackingArea?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let tracking { removeTrackingArea(tracking) }
+        let t = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                               owner: self, userInfo: nil)
+        addTrackingArea(t)
+        tracking = t
+    }
+    override func mouseMoved(with event: NSEvent) { super.mouseMoved(with: event); onPointerMove?() }
+    override func mouseEntered(with event: NSEvent) { super.mouseEntered(with: event); onPointerMove?() }
+    override func mouseExited(with event: NSEvent) { super.mouseExited(with: event); onPointerMove?() }
+}
+
 struct FlowBarView: View {
     @Bindable var model: FlowBarController.Model
     private var controller: DictationController { DictationController.shared }
@@ -158,7 +198,6 @@ struct FlowBarView: View {
     private var detector: MeetingDetector { MeetingDetector.shared }
     @State private var levels: [Float] = Array(repeating: 0.05, count: 14)
 
-    private let timer = Timer.publish(every: 0.06, on: .main, in: .common).autoconnect()
     private let bouncy = Animation.spring(response: 0.38, dampingFraction: 0.58, blendDuration: 0.1)
 
     var body: some View {
@@ -182,8 +221,12 @@ struct FlowBarView: View {
                 }
         }
         .frame(width: FlowBarController.panelSize.width, height: FlowBarController.panelSize.height, alignment: .bottom)
-        .onReceive(timer) { _ in
-            if controller.state == .recording {
+        // The waveform clock exists only while recording (it used to tick 16 times a second, always).
+        .task(id: controller.state == .recording) {
+            guard controller.state == .recording else { return }
+            while true {
+                try? await Task.sleep(for: .milliseconds(60))
+                if Task.isCancelled { return }
                 levels.removeFirst()
                 levels.append(max(0.05, controller.level))
             }

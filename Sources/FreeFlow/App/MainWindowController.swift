@@ -45,6 +45,8 @@ final class MainWindowController {
     static let shared = MainWindowController()
     private var window: NSWindow?
 
+    var isVisible: Bool { window?.isVisible == true }
+
     func show(page: Page? = nil, newNote: Bool = false) {
         if let page {
             Navigation.shared.page = page

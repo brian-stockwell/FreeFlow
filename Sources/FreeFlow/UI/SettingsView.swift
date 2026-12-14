@@ -50,7 +50,8 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .onAppear { keyText = settings.apiKey; devices = AudioRecorder.inputDevices(); Task { await refresh() } }
-        .onReceive(poll) { _ in Task { await refresh() } }
+        // The window is kept after it closes, so skip the permission / model checks while nobody can see them.
+        .onReceive(poll) { _ in if MainWindowController.shared.isVisible { Task { await refresh() } } }
         .confirmationDialog("Delete all history?", isPresented: $confirmDelete) {
             Button("Delete all history", role: .destructive) { SettingsData.deleteAllHistory() }
             Button("Cancel", role: .cancel) {}
