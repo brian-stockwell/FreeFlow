@@ -15,8 +15,14 @@ final class DictationController {
         case processing
     }
 
-    private(set) var state: State = .idle
-    private(set) var mode: DictationMode = .raw
+    /// What the controller is really doing. `state` is what the user sees.
+    private var phase: State = .idle
+    /// What the menu bar, Flow Bar and status show: idle until a recording is announced, about 0.2 s after Fn goes down,
+    /// so Fn+F-key (Excel's Fn+F4) never shows a recording.
+    var state: State { phase == .recording && announceWork != nil ? .idle : phase }
+    /// Recording or processing, announced or not (for features that must not start on top of a dictation).
+    var isBusy: Bool { phase != .idle }
+    private(set) var mode: DictationMode = .clean
     private(set) var handsFree = false
     private(set) var level: Float = 0
     private(set) var liveText = ""
@@ -38,6 +44,20 @@ final class DictationController {
     /// Incremented every time a recording is finalized; a processing task whose generation is stale drops its result.
     private var generation = 0
     private var lastShortTapEndedAt: Date?
+    /// What the current Fn press is doing, so an F-key pressed during it (Excel's Fn+F4) can step aside. Set on Fn down,
+    /// back to `.normal` on Fn up.
+    private enum FnPress {
+        case normal
+        case passThrough       // an F-key came: the press belongs to the front app; its Fn up is ignored
+        case stopOnRelease     // pressed during hands-free: stop on Fn up, unless an F-key comes first
+        case startedHandsFree  // this press started or locked in hands-free (double-tap, Fn+Space): an F-key discards it
+    }
+    private var fnPress = FnPress.normal
+    /// The start sound and the Flow Bar's recording look wait this long after Fn goes down, so Fn+F-key stays invisible.
+    /// The mic starts at once (holding it back would clip the first word).
+    private static let announceDelay: TimeInterval = 0.2
+    /// Pending while a new recording hasn't been announced yet.
+    private var announceWork: DispatchWorkItem?
     private var processingSince: Date?
     /// How long to wait for the on-device transcriber to wrap up before using the live text instead.
     private static let transcriberTimeout: Duration = .seconds(10)
@@ -72,32 +92,32 @@ final class DictationController {
         switch e {
         case .fnDown(let ctrl, let opt):
             keyPressesSinceStart = 0
-            let m: DictationMode = opt && Settings.shared.commandModeEnabled ? .command : (ctrl ? .clean : .raw)
+            fnPress = .normal
+            // Plain Fn = cleaned (Wispr's default), Fn+Ctrl = raw, Fn+Option = Command Mode.
+            let m: DictationMode = opt && Settings.shared.commandModeEnabled ? .command : (ctrl ? .raw : .clean)
             // A second tap shortly after a short tap = double-tap, even if the first tap already finalized.
-            if state != .recording, let t = lastShortTapEndedAt, Date().timeIntervalSince(t) < 0.7 {
+            if phase != .recording, let t = lastShortTapEndedAt, Date().timeIntervalSince(t) < 0.7 {
                 lastShortTapEndedAt = nil
                 generation += 1            // discard the short tap's in-flight result
-                state = .idle
+                phase = .idle
                 fnDownAt = Date()
                 beginRecording(mode: m, handsFree: true)
                 handsFreeSince = Date()
+                fnPress = .startedHandsFree
                 Log.write("double-tap → hands-free (takeover)")
                 return
             }
-            switch state {
+            switch phase {
             case .idle:
                 fnDownAt = Date()
                 beginRecording(mode: m, handsFree: false)
             case .recording:
                 if handsFree {
-                    // Hands-free: a Fn press always finishes (Esc cancels).
-                    finishAndProcess()
+                    // Hands-free: a Fn press finishes on release (Esc cancels), so Fn+F-key can pass through instead.
+                    fnPress = .stopOnRelease
                 } else if pendingFinish != nil {
                     // Second tap within 0.5 s → lock into hands-free.
-                    pendingFinish?.cancel(); pendingFinish = nil
-                    handsFree = true
-                    handsFreeSince = Date()
-                    Sounds.play(.ready)
+                    lockHandsFree()
                     Log.write("double-tap → hands-free")
                 } else {
                     // Still recording with no Fn release seen, so the release got lost. Fn must always be able to stop it.
@@ -110,7 +130,14 @@ final class DictationController {
                 }
             }
         case .fnUp:
-            guard state == .recording, !handsFree else { return }
+            let press = fnPress
+            fnPress = .normal
+            if press == .passThrough { return }
+            if press == .stopOnRelease {
+                if phase == .recording && handsFree { finishAndProcess() }
+                return
+            }
+            guard phase == .recording, !handsFree else { return }
             let held = fnDownAt.map { Date().timeIntervalSince($0) } ?? 1
             if Settings.shared.handsFreeDoubleTap && held < 0.6 { lastShortTapEndedAt = Date() }
             if Settings.shared.handsFreeDoubleTap && held < 0.6 {
@@ -125,13 +152,13 @@ final class DictationController {
                 finishAndProcess()
             }
         case .ctrlDown:
-            if state == .recording && mode != .clean { mode = .clean; Sounds.play(.modeSwitch); Log.write("mode → clean") }
+            if phase == .recording && mode != .raw { mode = .raw; Sounds.play(.modeSwitch); Log.write("mode → raw") }
         case .optionDown:
-            if state == .recording && Settings.shared.commandModeEnabled && mode != .command { mode = .command; Sounds.play(.modeSwitch); Log.write("mode → command") }
+            if phase == .recording && Settings.shared.commandModeEnabled && mode != .command { mode = .command; Sounds.play(.modeSwitch); Log.write("mode → command") }
         case .spaceWhileFn:
-            if state == .recording {
+            if phase == .recording {
                 if handsFree { finishAndProcess() }
-                else { pendingFinish?.cancel(); pendingFinish = nil; handsFree = true; handsFreeSince = Date(); Sounds.play(.ready) }
+                else { lockHandsFree() }
             }
         case .escape:
             cancel()
@@ -145,7 +172,12 @@ final class DictationController {
         case .startMeeting:
             MeetingRecorder.shared.toggle()
         case .meetingControlTap:
-            if state == .idle { MeetingRecorder.shared.switchKind() }
+            if phase == .idle { MeetingRecorder.shared.switchKind() }
+        case .fnKeyPassThrough:
+            // Fn+F-key belongs to the front app. Every repeat while Fn stays down is a no-op; Fn up is consumed.
+            if phase == .recording && (!handsFree || fnPress == .startedHandsFree) { cancel(silently: true) }
+            fnPress = .passThrough
+            lastShortTapEndedAt = nil   // so the next Fn press isn't read as the second half of a double-tap
         case .otherKeyDown:
             keyPressesSinceStart += 1   // informational only; other keys never cancel a dictation
         case .transform(let id):
@@ -155,24 +187,27 @@ final class DictationController {
 
     // MARK: - Recording
 
-    func beginHandsFree(mode: DictationMode = .raw) {
-        guard state == .idle else { return }
+    func beginHandsFree(mode: DictationMode = .clean) {
+        guard phase == .idle else { return }
         beginRecording(mode: mode, handsFree: true)
         handsFreeSince = Date()
+        announceRecording()   // a click, not Fn: nothing to wait for
     }
 
     private func beginRecording(mode: DictationMode, handsFree: Bool) {
-        guard state == .idle else { return }
+        guard phase == .idle else { return }
         self.mode = mode
         self.handsFree = handsFree
         self.liveText = ""
         self.lastError = nil
         self.level = 0
-        state = .recording
-        FlowBarController.shared.clearMessage()
+        phase = .recording
         recordingStart = Date()
         HotkeyManager.shared.isCapturing = true
-        Sounds.play(.start)
+        announceWork?.cancel()
+        let announce = DispatchWorkItem { [weak self] in self?.announceRecording() }
+        announceWork = announce
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.announceDelay, execute: announce)
 
         // Capture context off the main thread while the mic spins up.
         let readText = Settings.shared.contextAwareness || mode == .command
@@ -181,7 +216,7 @@ final class DictationController {
         }
 
         let dictionary = Database.shared.activeDictionary()
-        var contextual = dictionary.filter { !$0.isSnippet }.map { $0.replacement ?? $0.phrase }
+        var contextual = SpeechSession.builtInHints + dictionary.filter { !$0.isSnippet }.map { $0.replacement ?? $0.phrase }
         contextual.append(contentsOf: [Settings.shared.userFirstName, Settings.shared.userLastName].filter { !$0.isEmpty })
 
         let session = SpeechSession(contextualStrings: contextual, timeIndexed: false)
@@ -197,7 +232,7 @@ final class DictationController {
         }
         recorder.onFailure = { [weak self, weak recorder] message in
             Task { @MainActor in
-                guard let self, self.recorder === recorder, self.state == .recording else { return }
+                guard let self, self.recorder === recorder, self.phase == .recording else { return }
                 self.fail("Microphone error: \(message)")
             }
         }
@@ -219,7 +254,6 @@ final class DictationController {
             }
         }
 
-        FlowBarController.shared.show()
         let maxMin = Double(Settings.shared.maxDictationMinutes)
         warnTimer = Timer.scheduledTimer(withTimeInterval: max(30, (maxMin - 1) * 60), repeats: false) { _ in
             Task { @MainActor in Notifier.notify("One minute left", "Dictation stops automatically at \(Int(maxMin)) minutes.") }
@@ -229,11 +263,36 @@ final class DictationController {
         }
     }
 
-    func cancel() {
+    /// The held recording becomes hands-free (double-tap, Fn+Space). Inside the 0.2 s it is shown at once, and only the
+    /// ready sound plays.
+    private func lockHandsFree() {
         pendingFinish?.cancel(); pendingFinish = nil
-        guard state != .idle else { return }
-        Log.write("cancel (state=\(state))")
-        state = .idle
+        handsFree = true
+        handsFreeSince = Date()
+        fnPress = .startedHandsFree
+        announceRecording(sound: nil)
+        Sounds.play(.ready)
+    }
+
+    /// Flow Bar (and `sound`) for the recording in progress, once. Called early, with no sound, when hands-free starts
+    /// or the recording finishes inside the 0.2 s.
+    private func announceRecording(sound: Sounds.Cue? = .start) {
+        guard phase == .recording, let pending = announceWork else { return }
+        pending.cancel(); announceWork = nil
+        FlowBarController.shared.clearMessage()   // also shows the Flow Bar
+        if let sound { Sounds.play(sound) }
+    }
+
+    /// `silently`: no sound, no "Cancelled" flash (the Fn press turned out to be Fn+F-key).
+    func cancel(silently: Bool = false) {
+        pendingFinish?.cancel(); pendingFinish = nil
+        guard phase != .idle else { return }
+        // Never announced (Esc inside the 0.2 s): nothing was heard or shown, so nothing to take back.
+        let silently = silently || (phase == .recording && announceWork != nil)
+        announceWork?.cancel(); announceWork = nil
+        Log.write("cancel (state=\(phase)\(silently ? ", silent" : ""))")
+        phase = .idle
+        level = 0
         HotkeyManager.shared.isCapturing = false
         stopTimers()
         recorder?.stop()
@@ -241,6 +300,7 @@ final class DictationController {
         session = nil
         if let url = currentAudioURL { try? FileManager.default.removeItem(at: url) }
         currentAudioURL = nil
+        if silently { return }
         Sounds.play(.cancel)
         FlowBarController.shared.flash(message: "Cancelled")
     }
@@ -252,9 +312,10 @@ final class DictationController {
 
     func finishAndProcess() {
         pendingFinish?.cancel(); pendingFinish = nil
-        guard state == .recording, let session else { return }
+        guard phase == .recording, let session else { return }
+        announceRecording(sound: nil)   // a tap under 0.2 s: show the Flow Bar so processing is visible (no start sound)
         Log.write("finish (mode=\(mode) handsFree=\(handsFree))")
-        state = .processing
+        phase = .processing
         HotkeyManager.shared.isCapturing = false
         stopTimers()
         Sounds.play(.stop)
@@ -316,7 +377,7 @@ final class DictationController {
     private func abandonProcessing() {
         Log.write("abandoning a stuck dictation")
         generation += 1
-        state = .idle
+        phase = .idle
         level = 0
         let text = liveText.trimmingCharacters(in: .whitespacesAndNewlines)
         if text.isEmpty {
@@ -329,7 +390,7 @@ final class DictationController {
 
     private func fail(_ message: String) {
         lastError = message
-        state = .idle
+        phase = .idle
         HotkeyManager.shared.isCapturing = false
         stopTimers()
         recorder?.stop()
@@ -389,36 +450,83 @@ final class DictationController {
             if Settings.shared.cleanupLevel == .none {
                 toPaste = TextProcessor.fitToContext(dict.text, before: ctx.textBefore, after: ctx.textAfter)
             } else {
-                do {
-                    let (cleaned, usage, model) = try await cleanup(dict.text, ctx: ctx, dictionary: dictionary)
-                    entry.model = model
-                    entry.inputTokens = usage.inputTokens; entry.outputTokens = usage.outputTokens
-                    entry.cacheReadTokens = usage.cacheReadTokens
-                    let sim = TextProcessor.similarity(dict.text, cleaned)
+                let text = dict.text
+                let req = cleanupRequest(text, ctx: ctx, dictionary: dictionary)
+                let limit = CleanupFallback.deadline(words: TextProcessor.wordCount(text))
+                let outcome = await CleanupFallback.race(limit) { try await ClaudeClient.shared.send(req, feature: "cleanup") }
+                guard myGeneration == generation else { return }
+                var cleaned: String?
+                switch outcome {
+                case .value(let resp):
+                    let result = Self.stripFences(resp.text)
+                    entry.model = req.model
+                    entry.inputTokens = resp.usage.inputTokens; entry.outputTokens = resp.usage.outputTokens
+                    entry.cacheReadTokens = resp.usage.cacheReadTokens
+                    let sim = TextProcessor.similarity(text, result)
                     let allowRewrite = ctx.category == .email || Settings.shared.cleanupLevel == .medium
-                    if cleaned.isEmpty || (!allowRewrite && sim < 0.3) {
-                        toPaste = TextProcessor.fitToContext(dict.text, before: ctx.textBefore, after: ctx.textAfter)
-                        entry.errorMessage = cleaned.isEmpty ? "Empty cleanup result" : "Cleanup diverged too much (\(Int(sim*100))%)"
+                    if result.isEmpty {
+                        // The prompt returns "" for a dictation that ends "… scratch that"; the branch below decides.
+                        entry.errorMessage = LocalCleaner.wholeCancelCue(text) == nil ? "Empty cleanup result" : nil
+                    } else if TextProcessor.looksLikeAssistantReply(result, transcript: text) {
+                        entry.errorMessage = "Claude answered instead of cleaning up"
+                    } else if !allowRewrite && sim < 0.3 {
+                        entry.errorMessage = "Cleanup diverged too much (\(Int(sim*100))%)"
                     } else {
-                        var finalText = cleaned
-                        // Wispr "Auto Apply After Dictation": run the chosen transform before pasting; fall back on failure.
-                        if let autoID = Settings.shared.autoApplyTransformID,
-                           let t = Database.shared.transforms().first(where: { $0.id == autoID && $0.enabled }) {
-                            if let out = try? await TransformController.shared.apply(t, to: cleaned, ctx: ctx), !out.isEmpty {
-                                finalText = out
-                                entry.instruction = "auto: \(t.name)"
-                            }
-                        }
-                        entry.formattedText = finalText
-                        toPaste = spacingOnly(finalText, before: ctx.textBefore, after: ctx.textAfter)
-                        status = .formatted
-                        entry.numWordsCorrected = max(0, TextProcessor.wordCount(dict.text) - TextProcessor.wordCount(cleaned))
+                        cleaned = TextProcessor.removeUnrequestedEmDashes(result, transcript: text)
                     }
-                } catch {
-                    guard myGeneration == generation else { return }
+                case .failed(ClaudeError.noAPIKey):
+                    entry.errorMessage = "No API key"
+                case .failed(let error):
                     entry.errorMessage = error.localizedDescription
-                    toPaste = TextProcessor.fitToContext(dict.text, before: ctx.textBefore, after: ctx.textAfter)
-                    Notifier.notify("Pasted raw transcript", error.localizedDescription)
+                    Notifier.notify("Used on-device cleanup", error.localizedDescription)
+                case .timedOut:
+                    entry.errorMessage = "Claude took over \(limit.components.seconds) s"
+                }
+                if let cleaned {
+                    var finalText = cleaned
+                    // Wispr "Auto Apply After Dictation": run the chosen transform before pasting, within its own
+                    // deadline; on failure or timeout paste the cleaned text without it.
+                    if let autoID = Settings.shared.autoApplyTransformID,
+                       let t = Database.shared.transforms().first(where: { $0.id == autoID && $0.enabled }) {
+                        let task = Task { try await TransformController.shared.apply(t, to: cleaned, ctx: ctx) }
+                        let applied = await CleanupFallback.race(CleanupFallback.transformDeadline) { try await task.value }
+                        guard myGeneration == generation else { task.cancel(); return }
+                        switch applied {
+                        case .value(let out) where !out.isEmpty:
+                            finalText = TextProcessor.removeUnrequestedEmDashes(out, transcript: text)
+                            entry.instruction = "auto: \(t.name)"
+                        case .timedOut:
+                            task.cancel()
+                            Log.write("auto-apply transform timed out; pasting the cleanup without it")
+                        default:
+                            break
+                        }
+                    }
+                    entry.formattedText = finalText
+                    toPaste = spacingOnly(finalText, before: ctx.textBefore, after: ctx.textAfter)
+                    status = .formatted
+                    entry.numWordsCorrected = max(0, TextProcessor.wordCount(text) - TextProcessor.wordCount(cleaned))
+                } else {
+                    let local = LocalCleaner.clean(text)
+                    if let cue = LocalCleaner.wholeCancelCue(text) {
+                        // The dictation ends with "scratch that" / "never mind" and nothing survives: paste nothing.
+                        entry.status = .dismissed
+                        entry.errorMessage = [entry.errorMessage, "dictation cancelled by '\(cue)'"].compactMap { $0 }.joined(separator: "; ")
+                        save(entry)
+                        finishUI(message: "Nothing to paste", success: true)
+                        return
+                    }
+                    if local.isEmpty {
+                        // Only fillers ("um") or a cleanup that removed everything: keep the words rather than lose them.
+                        toPaste = TextProcessor.fitToContext(text, before: ctx.textBefore, after: ctx.textAfter)
+                        status = .rawTranscript
+                        entry.errorMessage = [entry.errorMessage, "on-device cleanup left nothing; pasted the transcript"].compactMap { $0 }.joined(separator: "; ")
+                    } else {
+                        entry.formattedText = local
+                        toPaste = TextProcessor.fitToContext(local, before: ctx.textBefore, after: ctx.textAfter)
+                        status = .localCleaned
+                        entry.numWordsCorrected = max(0, TextProcessor.wordCount(text) - TextProcessor.wordCount(local))
+                    }
                 }
             }
 
@@ -519,8 +627,8 @@ final class DictationController {
     }
 
     private func finishUI(message: String?, success: Bool, silent: Bool = false) {
-        if state == .recording { return }   // a newer recording took over; leave its UI alone
-        state = .idle
+        if phase == .recording { return }   // a newer recording took over; leave its UI alone
+        phase = .idle
         level = 0
         if silent { return }
         if let message {
@@ -563,22 +671,21 @@ final class DictationController {
         return lines.joined(separator: "\n")
     }
 
-    private func cleanup(_ transcript: String, ctx: InsertionContext, dictionary: [DictionaryEntry]) async throws
-        -> (String, ClaudeUsage, String) {
-        let model = Settings.shared.cleanupModel
+    private func cleanupRequest(_ transcript: String, ctx: InsertionContext, dictionary: [DictionaryEntry]) -> ClaudeClient.Request {
         let user = "<context>\n\(contextBlock(ctx, dictionary: dictionary))\n</context>\n\n<transcript>\n\(transcript)\n</transcript>"
-        // Adaptive thinking at low effort measured faster and more robust than thinking-off on Haiku 5.5 (eval in .scratch).
-        let req = ClaudeClient.Request(model: model,
-                                       system: Prompts.cleanupSystem(level: Settings.shared.cleanupLevel),
-                                       userContent: user,
-                                       maxTokens: 8192, effort: "low", disableThinking: false,
-                                       timeout: 20)
-        let resp = try await ClaudeClient.shared.send(req, feature: "cleanup")
-        var text = resp.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if text.hasPrefix("```") { // defensive: strip code fences
-            text = text.replacingOccurrences(of: "```", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        return (text, resp.usage, model)
+        // Adaptive thinking at low effort measured faster and more robust than thinking-off on Haiku 5.5 (eval in .scratch);
+        // on Sonnet 5.5 it averaged under 0.8 s.
+        return ClaudeClient.Request(model: Settings.shared.cleanupModel,
+                                    system: Prompts.cleanupSystem(level: Settings.shared.cleanupLevel),
+                                    userContent: user,
+                                    maxTokens: 8192, effort: "low", disableThinking: false,
+                                    timeout: 20)
+    }
+
+    private static func stripFences(_ raw: String) -> String {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.hasPrefix("```") else { return text }
+        return text.replacingOccurrences(of: "```", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private func command(instruction: String, ctx: InsertionContext) async throws -> (String, String, ClaudeUsage, String) {

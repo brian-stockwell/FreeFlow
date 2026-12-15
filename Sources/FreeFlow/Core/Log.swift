@@ -3,7 +3,10 @@ import Foundation
 /// Tiny append-only log at ~/Library/Application Support/FreeFlow/freeflow.log (for diagnosing hotkey issues).
 enum Log {
     private static let queue = DispatchQueue(label: "freeflow.log")
-    private static let url = Database.shared.supportDirectory.appendingPathComponent("freeflow.log")
+    static let url: URL = {
+        try? FileManager.default.createDirectory(at: AppPaths.support, withIntermediateDirectories: true)
+        return AppPaths.support.appendingPathComponent("freeflow.log")
+    }()
     private static let fmt: DateFormatter = { let f = DateFormatter(); f.dateFormat = "HH:mm:ss.SSS"; return f }()
 
     /// Waits for pending lines to reach disk (for when the process is about to exit).

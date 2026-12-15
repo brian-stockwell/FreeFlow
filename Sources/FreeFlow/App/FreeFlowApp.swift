@@ -72,7 +72,7 @@ struct MenuBarContent: View {
     private var statusLine: String {
         if meeting.isRecording { return "Recording meeting • \(meeting.elapsedString)" }
         switch controller.state {
-        case .idle: return controller.hotkeysPaused ? "Hotkeys paused" : "Ready • hold Fn to dictate, Fn+Ctrl to clean up"
+        case .idle: return controller.hotkeysPaused ? "Hotkeys paused" : "Ready • hold Fn to dictate, Fn+Ctrl for raw"
         case .recording: return "Listening (\(controller.mode.rawValue))…"
         case .processing: return "Processing…"
         }

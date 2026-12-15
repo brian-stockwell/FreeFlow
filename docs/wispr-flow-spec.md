@@ -28,16 +28,73 @@ Local-install facts are marked [LOCAL]; they are the most reliable source of rea
 - Silence alerts: "No audio received" at 5 s / 15 s; "Unable to access mic" at 8 s.
 
 ## 2. Transcription / formatting behavior
-- Smart Formatting (default on): fillers, grammar, punctuation, capitalization. Does NOT fix misheard words.
-- Backtrack: removes false starts and self-corrections ("actually", "scratch that", "never mind", restating). "coffee at 2 actually 3" → "coffee at 3". Keeps "I actually enjoyed the movie".
-- Auto Cleanup levels (Style → Auto Cleanup): None (raw) / Light (default: fillers + grammar) / Medium (rewords for concision). [LOCAL: the reference install is on `light`, `defaultTranscriptionFormat: Apply AI formatting`, `aiFormatting: true`, `styleDetectionEnabled: true`, `shouldAutoLearnWords: true`, `useAxContext: true`, `shouldOCRScreenCapture: false`].
-- Command-mode output and dictation into recognized AI apps skip formatting. If formatting fails → paste raw.
-- Lists: "first… second…" or numbers → list. Spoken punctuation: period/full stop, comma, question mark, exclamation point, colon, semicolon. "new line"/"next line"/"line break"; "new paragraph". Never adds em dashes.
-- Rich text: 1 break = newline, 2 = paragraph. Plain-text targets strip empty lines.
-- Capitalization/spacing (on-device even with context off): reads text around cursor; mid-sentence start → lowercase unless proper noun; adds surrounding spaces; drops trailing punctuation if text after cursor continues sentence; when no surrounding text readable (Slack, Gmail, Notion, Discord, Teams, Claude, ChatGPT, RDP) treat as new sentence. Per-app override: automatic / unformatted / proper-noun caps only / all lowercase.
-- Trailing-period rule (nothing selected, line has no .!?): Formal never removed; Casual removed up to 10 sentences any app; Very casual always; Excited/no style removed ≤2 sentences, messaging apps only.
-- Numbers: "two hundred dollars" → "$200" [LOCAL example]. Stutters/repeats removed ("I I" → "I"). Dictionary applied ("Whisper" → "Wispr").
-- Languages: 100+, auto-detect one language per dictation; recommended to select only intended language. [LOCAL: en only.]
+Last researched 2026-12-13 against the official help center. Short names for sources: [SF] docs.wisprflow.ai/articles/5373093536
+(Smart Formatting and Backtrack), [AC] …/4283510616 (Auto Cleanup), [CAP] …/4518230910 (mid-sentence capitalization),
+[STY] …/2368263928 (Styles), [AND] …/6568835559 (Android Smart Formatting), [ACC] …/4048537120 (accuracy and limits),
+[WN] wisprflow.ai/whats-new. The help pages show no exact dates. [UNVERIFIED] marks claims no official page states.
+FreeFlow mapping: plain Fn = formatted (Wispr's default push-to-talk), Fn+Ctrl = raw transcript, Fn+Option = Command Mode.
+Without Claude (no key, error, or no reply within 3 s) FreeFlow pastes its on-device rule-based cleanup, where Wispr pastes raw.
+- Smart Formatting (default on): fillers, grammar, punctuation, capitalization. Does NOT fix misheard words. [SF] On Mac/Windows
+  the toggle has become the Auto Cleanup picker; iOS keeps an account-wide toggle; Android is always on. Changes apply from the
+  next dictation. "Undo AI edit" / "Redo AI edit" in the Home … menu, or Cmd+Z right after the paste, reverts it. [SF] [AC]
+- Backtrack: removes false starts and self-corrections ("actually", "scratch that", "never mind", "no wait" [AND], restating).
+  "coffee at 2 actually 3" → "coffee at 3". Keeps "I actually enjoyed the movie". Uses the whole dictation as context and removes
+  the entire abandoned attempt; nothing is kept in parentheses. An explicit cancellation can remove a thought with nothing replacing
+  it. Ambiguous corrections, and cut-off phrases with no restart, are kept: a trigger word alone is not enough. Turning Smart
+  Formatting off turns Backtrack off. [SF] [AND] [CAP] "I mean" as a trigger [UNVERIFIED: not on any official page].
+- Auto Cleanup levels (Style → Auto Cleanup, Mac/Windows only, one level for all apps, follows the account): None (raw, AI
+  formatting off) / Light (default: fillers + grammar) / Medium (also rewords for clarity and concision, same meaning). High and
+  Full are retired: a saved High shows as Medium but keeps behaving as High until changed. Migration: old on → Light, off → None.
+  [AC] [LOCAL: the reference install is on `light`, `defaultTranscriptionFormat: Apply AI formatting`, `aiFormatting: true`,
+  `styleDetectionEnabled: true`, `shouldAutoLearnWords: true`, `useAxContext: true`, `shouldOCRScreenCapture: false`].
+- Unformatted text is used for Command Mode output, dictation into AI apps and coding-agent terminals, and the "No AI formatting"
+  transcription format. If formatting fails → paste raw. [SF] [AC]
+- Long dictations are split into shorter paragraphs, with breaks where the topic changes. [SF]
+- Lists (re-checked 2026-12-13): numbers or sequence words ("one… two…", "first… second…") create a list automatically, the
+  spoken markers are removed, and the list is set apart from the text around it. [SF] Implied lists (no markers) are created
+  too, and markers like "first" / "finally" are dropped. [AND] Mac/Windows/iOS keep rich list formatting; Android pastes plain
+  text with "- " for bullets and "1." "2." for numbers, each item on its own line, starting on a new line even after other
+  text. [SF] [AND] Not documented anywhere: "number one" as a marker, the rule for numbers vs bullets on desktop, how the
+  lead-in line is written, whether items are shortened, a minimum item count, or per-app list behavior. [UNVERIFIED]
+  "Numbered lists" also appears on the marketing features page (wisprflow.ai/features).
+  FreeFlow mapping: FreeFlow pastes plain text (`NSPasteboard` string), so lists use the Android-style "- " / "1. " lines and
+  keep their newlines in any text field. Our own rules fill the gaps: 3+ parallel items or 2+ with explicit markers; numbers
+  when the speaker numbered or ordered them, bullets otherwise; the lead-in kept as a line ending in ":"; connective filler
+  trimmed from items but every fact kept; personal-messaging apps get a list only with explicit markers; cleanup level None
+  lists only explicit enumerations; the on-device fallback never makes lists.
+- Spoken punctuation: period / full stop, comma, question mark, exclamation point, colon, semicolon. New line: "new line", "next
+  line", "line break", "skip a line". New paragraph: "new paragraph", "start a new paragraph". Spoken punctuation overrides
+  automatic punctuation; line/paragraph commands work best at natural pauses and work whatever the Smart Formatting setting.
+  Talking about a mark ("remove the comma") leaves the word; ambiguous cases favor the symbol; soundalikes ("Kama") can become
+  punctuation. [SF] [AND] "open quote / close quote": not documented.
+- Em dashes: never added on its own. Saying "em dash" / "em-dash" / "emdash" does insert one. No ellipsis is added to a cut-off
+  sentence. [SF] [AND]
+- Rich text: 1 break = newline, 2 = paragraph. Plain-text targets strip empty lines. [UNVERIFIED since 2026-10-19]
+- Capitalization/spacing (on-device even with context off): reads text around cursor (needs Accessibility on Mac; never password
+  fields); mid-sentence start → lowercase unless a proper noun, "I", a multi-letter ALL-CAPS word or a German noun; an empty field
+  or placeholder-only field keeps the first capital; adds surrounding spaces (none around Chinese/Japanese); drops trailing .!?
+  if text after the cursor continues the sentence (emoji, closing quote, ™, closing parenthesis and URLs count as continuing);
+  when no surrounding text is readable, treat as a new sentence. [CAP] Dictionary replacements and these cursor adjustments can
+  still change casing even under All lowercase. [SF] [CAP]
+- Transcription formats (not per-app): "Apply AI formatting", "Casual messaging", "All lowercase", "No AI formatting", plus a
+  proper-nouns-only capitalization option. [SF] [AC] [CAP] (Corrects the earlier note of a per-app automatic / unformatted /
+  proper-noun / lowercase override; no per-app override is documented.)
+- Trailing-period rule: style rules only ever remove a final period, never ! or ?, and not when text is selected or the line
+  already has .!?. Formal never removes it; Casual removes it on most dictations / in messaging apps; Very casual on nearly all;
+  with no style it is dropped on short dictations in messaging apps; iOS messaging apps always drop it. [CAP] [STY] [AND]
+  (Corrects the earlier "Casual ≤10 sentences any app", "Very casual always", "Excited/no style ≤2 sentences": no official page
+  gives sentence counts, and Excited has no documented period rule.)
+- Numbers (documented on the Android page only): spoken numbers → digits with currency, units, times, degrees and percentages, in
+  spoken order ("one two five degrees" → "125°"); ambiguous ranges keep every value; web addresses, email addresses and file
+  names stay as dictated; "gonna" → "going to" unless the tone is clearly informal; contractions kept. [AND] "two hundred
+  dollars" → "$200" [LOCAL example; not on an official page]. Stutters/repeats removed ("I I" → "I") unless they carry meaning.
+  [AND] Dictionary applied ("Whisper" → "Wispr").
+- Languages: 100+, auto-detect one language per dictation; recommended to select only intended language. Punctuation and
+  capitalization fully supported in 33 languages, lighter elsewhere. [ACC] Styles apply to English only. [STY] Chinese
+  (Traditional) curly quotes become 「」『』 in mostly-Chinese sentences. [SF] [LOCAL: en only.]
+- New since 2026-10-19 [WN]: nothing about dictation formatting. Canto-2 speech model (Nov 24, error rate 9.9% → 6.3% across 14
+  languages); iOS Continuous Dictation (Dec 10, off by default); the rest is Notetaker. The help-page changes above (retired High
+  level, Android lists, Traditional Chinese quotes, coding-agent terminals) have no changelog entry, so their dates are unknown.
 - Whisper mode: no toggle, just robustness to quiet speech.
 - Voice Profile unlocks after 2,000 words (stats: superpower, catch phrase, most removed word…) [LOCAL keys].
 

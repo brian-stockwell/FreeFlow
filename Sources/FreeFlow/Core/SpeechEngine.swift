@@ -58,6 +58,10 @@ actor SpeechSession {
     private var started = false
     private var finished = false
 
+    /// Words the recognizer should always expect: product names it otherwise hears as everyday words
+    /// ("Claude" comes out as "claw", "clawed", "clod" or "cloud").
+    static let builtInHints = ["Claude", "Claude Code", "Claude Design", "Anthropic", "FreeFlow"]
+
     init(contextualStrings: [String], timeIndexed: Bool) {
         let attrs: Set<SpeechTranscriber.ResultAttributeOption> = timeIndexed ? [.audioTimeRange] : []
         transcriber = SpeechTranscriber(locale: SpeechEngine.locale(),

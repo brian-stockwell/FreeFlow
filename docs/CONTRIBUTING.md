@@ -4,7 +4,7 @@ This guide takes you from a fresh clone to your first merged change in about an 
 
 Just want to learn how to use the app? Try the [interactive tutorial](https://brian-stockwell.github.io/FreeFlow/) instead.
 
-**What FreeFlow is.** A native macOS dictation app, rebuilt feature-for-feature from Wispr Flow, that costs nothing to run beyond Claude API calls. Speech recognition runs on-device with Apple's SpeechAnalyzer (free). Claude only gets involved when you ask it to: cleaning up a dictation, running Command Mode, applying a Transform, or summarizing a meeting. A typical cleaned-up dictation costs about $0.0002 with Haiku.
+**What FreeFlow is.** A native macOS dictation app, rebuilt feature-for-feature from Wispr Flow, that costs nothing to run beyond Claude API calls. Speech recognition runs on-device with Apple's SpeechAnalyzer (free). Claude gets involved for four things: cleaning up a dictation (plain Fn, the default), running Command Mode, applying a Transform, or summarizing a meeting. A typical cleaned-up dictation costs about $0.002 with Sonnet 5.5 (the default) or $0.0001 with Haiku 5.5. Hold Fn + Control for a free raw transcript, and with no key or no network a free on-device cleaner takes over.
 
 **By the end you will have:**
 
@@ -23,7 +23,7 @@ Just want to learn how to use the app? Try the [interactive tutorial](https://br
 | macOS 26 or later | The app uses macOS 26 speech APIs (`SpeechAnalyzer`, `SpeechTranscriber`) | `sw_vers -productVersion` |
 | Xcode 26 (Swift 6 toolchain) | Builds the Swift package | `xcodebuild -version` |
 | An **Apple Development** signing identity | A stable signature keeps your macOS permissions across rebuilds | `security find-identity -v -p codesigning` |
-| An Anthropic API key | Cleanup, Command Mode, Transforms and meeting summaries. Raw dictation works without one. | [console.anthropic.com](https://console.anthropic.com) → API Keys |
+| An Anthropic API key | Claude cleanup, Command Mode, Transforms and meeting summaries. Dictation works without one: Fn falls back to the on-device cleaner. | [console.anthropic.com](https://console.anthropic.com) → API Keys |
 
 No signing identity yet? Open Xcode → Settings → Accounts, add your Apple ID, then select your team and click **Manage Certificates → + → Apple Development**. A free Apple ID is enough.
 
@@ -93,16 +93,17 @@ Open TextEdit with a new document and try each of these in turn.
 
 | Do this | What happens |
 |---|---|
-| **Hold Fn**, say *"um so I I think we should meet at two actually three"*, release | The raw on-device transcript is pasted, fillers and all. Free. |
-| **Hold Fn + Control**, say the same sentence, release | Claude Haiku cleans it up: *"I think we should meet at 3."* |
+| **Hold Fn**, say *"um so I I think we should meet at two actually three"*, release | Claude cleans it up: *"I think we should meet at 3."* |
+| **Hold Fn + Control**, say the same sentence, release | The raw on-device transcript is pasted, fillers and all. Free. |
 | Select a sentence, **hold Fn + Option**, say *"make this more formal"* | Command Mode rewrites the selection in place. |
-| **Fn + Space** (or double-tap Fn) | Hands-free: keep talking without holding anything. Tap Fn to finish. |
+| **Fn + Space** (or double-tap Fn) | Hands-free: keep talking without holding anything. Tap Fn to finish (it stops on release). |
+| **Fn + F4** in Excel (any F-key, any app) | F4 reaches the app; the dictation that Fn started is dropped silently (no sound, no paste, no history row). Hands-free keeps running. |
 | **Esc** while recording | Cancels. Nothing is pasted. |
 | **Cmd + Ctrl + V** / **Cmd + Ctrl + C** | Pastes or copies your last transcript again. |
 
-While you hold Fn you can still change your mind: tap **Control** to switch to cleanup, or **Option** to switch to Command Mode.
+While you hold Fn you can still change your mind: tap **Control** to switch to the raw transcript, or **Option** to switch to Command Mode.
 
-Now dictate into a different kind of app, for example Mail or Messages, with Fn + Control. The cleanup adapts to where you are typing: email gets a greeting and sign-off, chat stays casual. The **Style** page sets the tone for each category.
+Now dictate into a different kind of app, for example Mail or Messages, with Fn. The cleanup adapts to where you are typing: email gets a greeting and sign-off, chat stays casual. The **Style** page sets the tone for each category.
 
 ### Transforms
 
@@ -140,6 +141,8 @@ flowchart LR
     D -->|fnUp → finish| F[TextProcessor<br/>dictionary + snippets]
     F -->|raw| H
     F -->|clean / command| G[ClaudeClient<br/>Messages API]
+    G -->|no key, error or over 3 s| L[LocalCleaner<br/>on-device rules]
+    L --> H
     G --> H[TextInserter<br/>clipboard + Cmd-V]
     H --> I[(Database<br/>history)]
     H --> J[AutoLearn<br/>watches for edits]
@@ -154,10 +157,11 @@ Read the files below in this order while you trace the flow. Together they make 
    - captures the `InsertionContext` in parallel: frontmost app, URL, text before and after the cursor, selection, and names visible on screen
 
    On `fnUp` it waits about 0.45 s for a possible second tap. A double tap means hands-free. Then it calls `finishAndProcess()`.
+   An F-key pressed while Fn is held passes through untouched and emits `.fnKeyPassThrough`: the controller calls `cancel(silently: true)` (mic released, temp file deleted, no sound or flash) and ignores that Fn's `fnUp`. The start sound and the Flow Bar's recording look wait 0.2 s (`announceDelay`; the observable `state` stays idle until then, the private `phase` is the real one), so a quick Fn+F4 shows and plays nothing; the mic starts at once. In hands-free, Fn down only arms the stop and `fnUp` runs it, so Fn+F4 doesn't end hands-free. `FnPress` tracks all of this per Fn press.
 3. **`Core/SpeechEngine.swift`** wraps Apple's `SpeechAnalyzer` and `SpeechTranscriber`. You feed it buffers, then `finish()` returns the final text.
 4. **`process(...)`** in `DictationController` applies the dictionary, then branches on the mode:
-   - **raw**: `TextProcessor.fitToContext` fixes the casing and spacing for the cursor position.
-   - **clean**: sends the transcript plus a `<context>` block to Claude with `Prompts.cleanupSystem`. Guardrail: unless the target is email or the cleanup level is Medium, a result that shares less than 30% of its words with the input is thrown away and the raw text is pasted instead.
+   - **raw** (Fn + Ctrl): `TextProcessor.fitToContext` fixes the casing and spacing for the cursor position. Nothing else changes.
+   - **clean** (plain Fn, hands-free, Flow Bar click): sends the transcript plus a `<context>` block to Claude with `Prompts.cleanupSystem`. `CleanupFallback.race` gives Claude `CleanupFallback.deadline(words:)`: 3 s plus 1 s per 75 words, at most 8 s. With no API key, a network or API error, or no answer in time, `LocalCleaner.clean` (rule-based, offline) produces the text instead, and a late Claude reply is dropped. Guardrails: a result that reads like a chat reply ("Here's the…", "I can't…") is always thrown away, and unless the target is email or the cleanup level is Medium, so is a result that shares less than 30% of its words with the input; the local cleanup is pasted instead. Em dashes the speaker didn't ask for are replaced (`TextProcessor.removeUnrequestedEmDashes`). The on-device cleaner is a deliberately small, meaning-safe core: it drops um/uh/er/hmm, a doubled "the"/"I"/"to"…, a sentence cancelled with ", scratch that", and one end-of-sentence number or weekday correction; it turns "new paragraph"/"new line"/"question mark"/"exclamation point" into marks only right before a capitalized sentence (the marks also at the very end), capitalizes sentences and adds a final period. Numbers, lists, question marks, other spoken punctuation and "I mean"/"you know" are Claude's job. History marks these rows `localCleaned` ("on-device cleanup" on Home). A dictation that ends with a cancel standing as its own clause (", scratch that.") and leaves nothing pastes nothing and is saved as `dismissed` (gray DISMISSED badge); if the local cleaner leaves nothing for any other reason, the raw transcript is pasted. The optional auto-apply transform has its own 8 s budget.
    - **command**: asks Claude for JSON `{action, text}`. `replace_all` selects the whole field before pasting.
 5. **`Core/TextInserter.swift`** snapshots the clipboard, puts the text on it, posts a synthetic Cmd+V and restores the clipboard 0.6 s later. This is the same approach Wispr Flow uses.
 6. **`Core/AutoLearn.swift`** re-reads the text field 20 s and 60 s after the paste. If you corrected a name or an unknown word, it adds that word to your dictionary.
@@ -169,7 +173,7 @@ Two details that trip people up:
 
 ### Meetings
 
-`Notetaker/MeetingRecorder.swift` runs two `SpeechSession`s at once: the mic through `AudioRecorder`, and the system audio through `SystemAudioTap`, a CoreAudio process tap. Segments are saved every 5 seconds. Without headphones, the mic picks up the other side through the speakers, so `EchoFilter` removes "Me" lines that are really echoes of "Them". When you stop, the audio files are deleted as soon as the transcript is saved. The summary then goes to the summary model (Sonnet by default) with a JSON schema. `MeetingDetector` notices when another app is using the mic while a meeting app or tab is open, and offers to record.
+`Notetaker/MeetingRecorder.swift` runs two `SpeechSession`s at once: the mic through `AudioRecorder`, and the system audio through `SystemAudioTap`, a CoreAudio process tap. Segments are saved every 5 seconds. Without headphones, the mic picks up the other side through the speakers, so `EchoFilter` removes "Me" lines that are really echoes of "Them". When you stop, the summary goes to the summary model (Sonnet by default) with a JSON schema. Then `Notetaker/MeetingExport.swift` saves the meeting to `~/Documents/FreeFlow Meetings/<date> <title>/`: `transcript.md` (rewritten on Regenerate or a Meeting/Lecture switch) and `audio.m4a`, the two WAVs mixed off the main actor, aligned by start time and leveled. Only after `audio.m4a` is saved are the WAVs deleted; if the export fails they stay, and `deleteLeftoverAudio()` retries at next launch. The folder is named once and its path stored in `meetings.exportPath`, so renaming a meeting never moves it. "Keep meeting audio" removes only `audio.m4a` from those folders, at launch and daily. `MeetingDetector` notices when another app is using the mic while a meeting app or tab is open, and offers to record.
 
 ### Claude
 
@@ -180,7 +184,7 @@ Two details that trip people up:
 - retries 429 and 5xx responses up to three times
 - writes token counts and an estimated cost to the `usageLedger` table. This feeds the Insights page.
 
-Default models (changeable in Settings): **Haiku 5.5** for cleanup and Command Mode, **Sonnet 5.5** for meeting summaries.
+Default models (changeable in Settings): **Sonnet 5.5** for cleanup and meeting summaries, **Haiku 5.5** for Command Mode and questions about a meeting.
 
 ### Where data lives
 
@@ -188,7 +192,8 @@ Default models (changeable in Settings): **Haiku 5.5** for cleanup and Command M
 |---|---|
 | Database (GRDB / SQLite) | `~/Library/Application Support/FreeFlow/freeflow.sqlite` |
 | Dictation audio (deleted after 14 days) | `…/FreeFlow/audio/` |
-| Meeting audio (deleted once the transcript is saved) | `…/FreeFlow/meetings/<id>/` |
+| Meeting audio while recording (deleted once `audio.m4a` is saved) | `…/FreeFlow/meetings/<id>/` |
+| Saved meetings (`audio.m4a`, `transcript.md`) | `~/Documents/FreeFlow Meetings/<date> <title>/` |
 | Debug log (cleared once it passes 2 MB) | `…/FreeFlow/freeflow.log` |
 | Settings | UserDefaults, domain `com.brianstockwell.freeflow` |
 | API key | Keychain: service `com.brianstockwell.freeflow`, account `anthropic-api-key`. `ANTHROPIC_API_KEY` in the environment is the fallback. |
@@ -231,8 +236,12 @@ swift build -c release
 |---|---|
 | `--test-speech path/to/audio.wav` | On-device transcription of a file, with timing and segments |
 | `--test-claude "text"` | One cleanup call as if dictating into Mail. Prints latency, tokens and cost. |
-| `--test-cleanup cases.json [off\|on] [effort] [style]` | Runs a whole eval set through the cleanup prompt. Prints the average similarity, latency and total cost. Arguments: thinking on or off, effort level, writing style. |
+| `--test-cleanup cases.json [off\|on] [effort] [style] [model]` | Runs a whole eval set through the cleanup prompt. Prints the average similarity, exact matches (overall and per tag), latency and total cost. Arguments: thinking on or off, effort level, writing style, model (default: the cleanup model in Settings). |
+| `--test-local-cleanup cases.json` | Runs the same eval set through the on-device `LocalCleaner`. Offline and free. Prints pass/fail per case, per-tag totals and whether every required case (backtrack, cancel, filler, stutter, keep, adversarial) passed. A case's optional `expectLocal` overrides `expect` here (the local cleaner is a minimal core and leaves most formatting to Claude). `docs/eval/adversarial-local.json` holds tricky inputs the local cleaner must leave alone (phone numbers, "the Victorian period", "Is it Monday? No, Tuesday.", "over and over", "Will called", "I mean it", "I told him never mind", "la la land", …). |
+| `--test-fallback` | Offline. Prints the scaled deadlines, races fake Claude clients (fast, failing, no key, too slow, a slow long dictation) and shows a late reply is dropped. Then PASS/FAIL checks for the whole-dictation cancel rule, the preamble detector (including false positives such as "okay so here's the plan") and the em dash post-pass, ending with a failure count. Takes about 16 s. |
 | `--test-transform polish "text"` | Runs a Transform by built-in key (`polish`, `promptEngineer`, `list`, `concise`, `grammar`, …) or by name |
+| `--test-hotkeys` | Offline. Feeds synthetic key sequences through `HotkeyManager`'s pure decisions (`fnFlagsEvent`, `keyDownDecision`, `keyUpPasses`, the same code the event tap runs): Fn hold, Fn+F4 (once, repeated, then a plain Fn hold), hands-free plus Fn+F4, Fn+Space (then F4 on the same hold), Fn+Ctrl/Option, shortcuts, Esc. Also checks the real support folder is untouched (offline self-tests point `AppPaths.support` at `$TMPDIR/FreeFlow-selftest/`). PASS/FAIL per sequence and a failure count. The controller's reaction needs a mic: check it by hand in Excel. |
+| `--test-meeting-export [minutes]` | Offline, in a temp folder only. Checks meeting folder names (sanitizing, " (2)" for duplicates), runs the real mix-and-export on two synthetic sine WAVs (AAC, duration, start-time alignment, levels, mic only), the failure path (a corrupt WAV leaves both WAVs and writes nothing), prints a sample `transcript.md` (and one with no summary), checks "Keep meeting audio" for Forever, 30 and 7 days, then the audit regressions: an unfinalised (never closed) WAV is repaired and exported, a missing folder is made again, start offsets fall back to 0, a stale summary save keeps `exportPath` (in-memory database), and CJK/emoji names are capped by bytes. With `minutes`, also times a mix of that length. Ends with ALL PASSED or a failure count. |
 | `--test-context` | Prints what `ContextReader` sees in the frontmost app: category, field text, selection, names on screen |
 | `--test-import` | Re-runs the Wispr Flow import. **This writes to your real database.** |
 
@@ -241,7 +250,7 @@ Notes:
 - `--test-claude`, `--test-cleanup` and `--test-transform` make real API calls and cost real (small) money.
 - The bare binary is not inside the app bundle, so macOS treats it as a separate program. It reads settings from a separate `FreeFlow` defaults domain, and it may not be able to read the app's Keychain item. Export `ANTHROPIC_API_KEY` in your shell before running the Claude tests.
 - `--test-context` reads whichever app is in front, which is your terminal when you run it. Run `sleep 3; .build/release/FreeFlow --test-context`, then click into the app you want to inspect.
-- `cases.json` for `--test-cleanup` is an array of `{"raw": "...", "expect": "..."}` objects. Build your own from History: `asrText` is the raw input, and your corrected text is the expected output.
+- `cases.json` is an array of `{"raw": "...", "expect": "..."}` objects, with optional `"tag"`, `"note"`, `"category"` (the app category sent to Claude, default `ai`), `"level"` (`none`/`light`/`medium`, default `light`), `"listStyle"` (`any` scores bullets and numbers alike) and `"expectLocal"` strings. The shared set is `docs/eval/formatting-cases.json`; run `--test-cleanup docs/eval/formatting-cases.json on low formal` to match the app's request settings. `docs/eval/wordchoice-cases.json` is the tuning set for the Medium cleanup level (repeated words, vague words, wordy phrases, plus `keep` cases that must stay close to verbatim); a case's `avoid` field lists the words a Medium rewrite should remove and is ignored by the harness. Build your own from History: `asrText` is the raw input, and your corrected text is the expected output.
 
 ---
 
@@ -258,7 +267,7 @@ FreeFlow sorts apps into categories (email, work, personal, AI prompts, document
    Click into Zed within three seconds. You should see `app: Zed (dev.zed.Zed)` and `category: other`.
 2. In `Core/ContextReader.swift`, find `classify(...)` and add `"dev.zed.zed"` to `aiApps`. **Use lowercase.** The bundle ID is lowercased before it is compared with `hasPrefix`, so a mixed-case entry never matches.
 3. Run step 1 again. It should now print `category: ai`.
-4. Run `scripts/build.sh --run`. Dictate into Zed with Fn + Control and check the new row on **Home**: it should show the AI prompts category.
+4. Run `scripts/build.sh --run`. Dictate into Zed with Fn and check the new row on **Home**: it should show the AI prompts category.
 
 Users can also map an app without any code, on the **Style** page. That mapping is stored in `customAppCategories`. Reserve the built-in list for apps most people use.
 
@@ -284,7 +293,7 @@ This is the general rule for the database: **never edit a migration that has alr
 ## 8. House rules
 
 - **Prompt changes need numbers.** Before and after editing anything in `Claude/Prompts.swift`, run `--test-cleanup` on the same cases file and compare average similarity, latency and cost. Changing a system prompt also invalidates the prompt cache, so the next request from every user pays full price for those input tokens once.
-- **Watch the cost.** The project's whole premise is that it is cheap to run. Use Haiku unless you have measured a reason not to, and check **Insights → cost** after any change that calls Claude.
+- **Watch the cost.** The project's whole premise is that it is cheap to run. Use Haiku unless you have measured a reason not to (cleanup moved to Sonnet after the list evals in DECISIONS.md), and check **Insights → cost** after any change that calls Claude.
 - **Threading.** `DictationController`, `MeetingRecorder`, `TransformController` and the UI run on the main actor. `SpeechSession` is an `actor`. Audio callbacks arrive on the audio thread, so hop to main before touching state. The package builds with the Swift 6 toolchain in Swift 5 language mode (`swiftLanguageMode(.v5)` in `Package.swift`).
 - **Comments explain why.** Match the existing style: short `///` doc comments that explain intent, often pointing at the Wispr behavior they copy.
 - **Privacy.** Dictations, meeting transcripts and audio are personal data. Don't log transcript text, and never commit anything from `.scratch/`, which is git-ignored for that reason. Keep the audio retention rules intact.
@@ -299,7 +308,7 @@ This is the general rule for the database: **never edit a migration that has alr
 | Fn does nothing | Settings → Setup. Grant Accessibility and Input Monitoring, then click **Retry** on the Hotkeys row. The log should contain `event tap installed at HID level`: `tail -f ~/Library/Application\ Support/FreeFlow/freeflow.log` |
 | Permissions vanish after every rebuild | Your signature keeps changing: the build log prints `codesign as: …` on every build. Pin one identity in `.sign-identity`. If macOS is still confused, remove FreeFlow from both permission lists in System Settings and grant them again. |
 | The emoji picker opens when you tap Fn | FreeFlow swallows Fn while hotkeys are active. For extra safety, set System Settings → Keyboard → "Press 🌐 key to" → **Do Nothing**. |
-| A "Pasted raw transcript" notification | The Claude call failed: bad key, no network, or a timeout. The **Home** row shows the error. Test the key in Settings. |
+| A "Used on-device cleanup" notification, or "on-device cleanup" on a Home row | The Claude call failed (bad key, no network) or took too long (3 to 8 seconds, by length), so the rule-based cleaner was used. Hover the label on the Home row for the reason. Test the key in Settings. |
 | "No speech detected" | Check the speech model is installed and the right microphone is selected (Settings → Dictation). |
 | The text lands on the clipboard instead of in the field | No editable text field had focus. Click into the field and press Cmd + Ctrl + V. |
 | `codesign` fails during the build | The identity in `FREEFLOW_SIGN_ID` or `.sign-identity` doesn't match one listed by `security find-identity -v -p codesigning`. |

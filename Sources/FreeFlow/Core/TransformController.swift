@@ -75,7 +75,7 @@ final class TransformController {
     // MARK: - Run
 
     func run(transformID: String) {
-        guard !isRunning, DictationController.shared.state == .idle else { return }
+        guard !isRunning, !DictationController.shared.isBusy else { return }
         guard let transform = Database.shared.transforms().first(where: { $0.id == transformID }) else { return }
         let ctx = ContextReader.capture(readText: true)
 

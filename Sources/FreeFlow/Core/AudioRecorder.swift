@@ -1,6 +1,7 @@
 import Foundation
 import AVFoundation
 import CoreAudio
+import Accelerate
 
 struct AudioInputDevice: Identifiable, Hashable, Sendable {
     let id: AudioDeviceID
@@ -35,6 +36,13 @@ final class AudioRecorder: @unchecked Sendable {
     private var launchesWithoutAudio = 0
     private var firstAudioAt: Date?
     private var speechSeconds: Double = 0
+    /// Loudest buffer so far (RMS of its loudest channel) and its channel count, for the quiet-mic boost and the log.
+    private var peakRMS: Float = 0
+    private var channels = 0
+    /// Speech should peak around this RMS. Quieter input (a call app's echo canceller turned the mic gain down) is
+    /// boosted up to `maxBoost` so the recognizer can still hear it.
+    private static let targetPeakRMS: Float = 0.05
+    private static let maxBoost: Float = 16
 
     /// Held only by audio threads (and briefly to close the file), never by the caller of `stop()`.
     private let writeLock = NSLock()
@@ -225,34 +233,40 @@ final class AudioRecorder: @unchecked Sendable {
     }
 
     private func process(_ buffer: AVAudioPCMBuffer, from attempt: Attempt) {
-        // Level metering
-        var level: Float = 0
+        // Level metering, on the loudest channel (the built-in mic array has three, and a call app can change which carries the voice).
         var rms: Float = 0
         if let data = buffer.floatChannelData, buffer.frameLength > 0 {
-            let n = Int(buffer.frameLength)
-            var sum: Float = 0
-            let ch = data[0]
-            for i in 0..<n { sum += ch[i] * ch[i] }
-            rms = sqrt(sum / Float(n))
-            level = min(1, max(0, (20 * log10(max(rms, 1e-6)) + 50) / 50)) // -50 dB..0 dB → 0..1
+            let n = vDSP_Length(buffer.frameLength)
+            for c in 0..<Int(buffer.format.channelCount) {
+                var ms: Float = 0
+                vDSP_measqv(data[c], 1, &ms, n)
+                rms = max(rms, sqrt(ms))
+            }
         }
         let seconds = Double(buffer.frameLength) / buffer.format.sampleRate
-        let live: Bool = lock.withLock {
-            guard !stopped, current === attempt else { return false }
+        let live: (Bool, Float) = lock.withLock {
+            guard !stopped, current === attempt else { return (false, 1) }
             // Exact digital silence is a device that's connected but not delivering yet; real mics always have a noise floor.
             if rms > 0 {
                 attempt.heardAudio = true
                 launchesWithoutAudio = 0
                 if firstAudioAt == nil { firstAudioAt = Date() }
             }
-            if rms > 0.01 { speechSeconds += seconds }
-            return true
+            peakRMS = max(peakRMS, rms)
+            channels = Int(buffer.format.channelCount)
+            if rms * Self.boost(for: peakRMS) > 0.01 { speechSeconds += seconds }
+            return (true, Self.boost(for: peakRMS))
         }
-        guard live else { return }
-        onLevel?(level)
+        guard live.0 else { return }
+        let gain = live.1
+        onLevel?(min(1, max(0, (20 * log10(max(rms * gain, 1e-6)) + 50) / 50))) // -50 dB..0 dB → 0..1
         guard let targetFormat else { return }
         let converted: AVAudioPCMBuffer? = writeLock.withLock {
             guard !fileClosed else { return nil }
+            // AVAudioConverter turns multi-channel input with no named layout (the built-in mic array's three raw
+            // channels, which macOS hands out while a call app like FaceTime runs voice processing) into pure silence
+            // when asked for mono, so average the channels into one first.
+            let buffer = Self.monoMix(buffer) ?? buffer
             // Each device can have its own format, so the converter follows the buffers.
             if converter?.inputFormat != buffer.format { converter = AVAudioConverter(from: buffer.format, to: targetFormat) }
             guard let converter else { return nil }
@@ -268,6 +282,13 @@ final class AudioRecorder: @unchecked Sendable {
                 return buffer
             }
             guard error == nil, out.frameLength > 0 else { return nil }
+            if gain > 1, let ch = out.floatChannelData {
+                var g = gain, lo: Float = -1, hi: Float = 1
+                for c in 0..<Int(out.format.channelCount) {
+                    vDSP_vsmul(ch[c], 1, &g, ch[c], 1, vDSP_Length(out.frameLength))
+                    vDSP_vclip(ch[c], 1, &lo, &hi, ch[c], 1, vDSP_Length(out.frameLength))
+                }
+            }
             // The file uses the target format so one recording can span devices with different formats.
             if file == nil, let fileURL {
                 file = try? AVAudioFile(forWriting: fileURL, settings: targetFormat.settings,
@@ -279,6 +300,41 @@ final class AudioRecorder: @unchecked Sendable {
         if let converted { onBuffer?(converted) }
     }
 
+    /// Averages a float multi-channel buffer into one channel at the same rate; nil when it is already mono or not float.
+    private static func monoMix(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+        let count = Int(buffer.format.channelCount)
+        guard count > 1, let src = buffer.floatChannelData,
+              let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: buffer.format.sampleRate,
+                                         channels: 1, interleaved: false),
+              let mono = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: buffer.frameLength),
+              let dst = mono.floatChannelData?[0] else { return nil }
+        mono.frameLength = buffer.frameLength
+        let n = vDSP_Length(buffer.frameLength)
+        if buffer.format.isInterleaved {
+            // One interleaved block: frame f, channel c is src[0][f * count + c].
+            vDSP_vclr(dst, 1, n)
+            for c in 0..<count { vDSP_vadd(src[0] + c, vDSP_Stride(count), dst, 1, dst, 1, n) }
+        } else {
+            vDSP_mmov(src[0], dst, n, 1, n, n)
+            for c in 1..<count { vDSP_vadd(src[c], 1, dst, 1, dst, 1, n) }
+        }
+        var scale = 1 / Float(count)
+        vDSP_vsmul(dst, 1, &scale, dst, 1, n)
+        return mono
+    }
+
+    /// Gain for quiet input: 1 for a normal mic, up to `maxBoost` when even the loudest buffer so far is faint.
+    private static func boost(for peak: Float) -> Float {
+        guard peak > 0, peak < targetPeakRMS else { return 1 }
+        return min(maxBoost, targetPeakRMS / peak)
+    }
+
+    /// Closes the recording file now (stop() closes it on a background queue), so its header is written before
+    /// the app exits.
+    func closeFile() {
+        writeLock.withLock { fileClosed = true; file = nil }
+    }
+
     /// Stops capture without waiting for the audio system; returns (seconds since audio first arrived, seconds with
     /// speech energy). A duration of 0 means the mic never delivered anything.
     @discardableResult
@@ -286,6 +342,8 @@ final class AudioRecorder: @unchecked Sendable {
         var attempt: Attempt?
         var firstAudio: Date?
         var speech: Double = 0
+        var peak: Float = 0
+        var ch = 0
         let alreadyStopped: Bool = lock.withLock {
             if stopped { return true }
             stopped = true
@@ -293,9 +351,13 @@ final class AudioRecorder: @unchecked Sendable {
             current = nil
             firstAudio = firstAudioAt
             speech = speechSeconds
+            peak = peakRMS
+            ch = channels
             return false
         }
         if alreadyStopped { return (0, 0) }
+        let gain = Self.boost(for: peak)
+        Log.write(String(format: "mic: %d ch, loudest RMS %.4f, boost %.1fx, speech %.1fs", ch, peak, gain, speech))
         if let attempt { retire(attempt) }
         DispatchQueue.global(qos: .utility).async { [self] in
             writeLock.withLock { fileClosed = true; file = nil }

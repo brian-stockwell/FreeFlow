@@ -22,13 +22,13 @@ struct SettingsView: View {
 
     private let languages = ["en-US", "en-GB", "en-AU", "en-CA", "es-ES", "fr-FR", "de-DE", "it-IT", "pt-BR", "ja-JP", "zh-CN"]
     private let models: [(String, String)] = [
-        ("claude-haiku-5-5", "Haiku 5.5 — $0.10/$0.50 per M tokens, fastest"),
-        ("claude-sonnet-5-5", "Sonnet 5.5 — $2/$10 per M"),
-        ("claude-opus-5-5", "Opus 5.5 — $4/$20 per M"),
+        ("claude-haiku-5-5", "Haiku 5.5 — cheapest and fastest"),
+        ("claude-sonnet-5-5", "Sonnet 5.5 — more accurate, about 20× Haiku's cost"),
+        ("claude-opus-5-5", "Opus 5.5 — most expensive"),
     ]
     private let hotkeys: [(String, String)] = [
-        ("Hold Fn", "Raw transcript"),
-        ("Hold Fn + Ctrl", "Claude cleanup with context-aware style"),
+        ("Hold Fn", "Cleaned up by Claude for where you're typing (on-device cleanup if Claude can't answer)"),
+        ("Hold Fn + Ctrl", "Raw transcript"),
         ("Hold Fn + Option", "Command Mode (speak an edit instruction)"),
         ("Fn + Space or double-tap Fn", "Hands-free dictation"),
         ("Esc", "Cancel"),
@@ -198,10 +198,10 @@ struct SettingsView: View {
     private var modelsSection: some View {
         Section {
             modelPicker("Cleanup model", $settings.cleanupModel)
-            modelPicker("Command Mode model", $settings.commandModel)
+            modelPicker("Command Mode and meeting questions model", $settings.commandModel)
             modelPicker("Meeting summary model", $settings.summaryModel)
         } header: { Text("Models (cost)") } footer: {
-            Text("Haiku costs about $0.0002 per dictation, so it is the right default for cleanup and commands. Use Sonnet or Opus only if you want higher quality summaries.")
+            Text("Cleanup costs about $0.002 per dictation with Sonnet (the default; better at lists and corrections) or about $0.0001 with Haiku (a little faster, makes more mistakes). Both usually answer in under a second.")
         }
     }
 
@@ -245,8 +245,14 @@ struct SettingsView: View {
             Toggle("Start recording automatically", isOn: $settings.autoStartMeetings)
                 .disabled(!settings.autoDetectMeetings)
             Stepper("Meeting max length: \(settings.meetingMaxMinutes) min", value: $settings.meetingMaxMinutes, in: 30...240, step: 15)
+            Picker("Keep meeting audio", selection: $settings.meetingAudioKeepDays) {
+                Text("Forever").tag(0)
+                Text("30 days").tag(30)
+                Text("7 days").tag(7)
+            }
+            .onChange(of: settings.meetingAudioKeepDays) { _, _ in MeetingRecorder.shared.pruneExportedAudio() }
         } header: { Text("Meetings") } footer: {
-            Text("When your mic is in use by Zoom, Teams, Meet, Webex, FaceTime or a Slack huddle, the bar offers to record.")
+            Text("When your mic is in use by Zoom, Teams, Meet, Webex, FaceTime or a Slack huddle, the bar offers to record. Each meeting is saved to Documents › FreeFlow Meetings as audio.m4a and transcript.md; only audio.m4a is removed after the time you pick.")
         }
     }
 
@@ -304,7 +310,7 @@ struct SettingsView: View {
             LabeledContent("FreeFlow", value: "Version 1.0")
             Text("A native macOS voice dictation app with Claude-powered cleanup, Command Mode and meeting notes.")
                 .foregroundStyle(.secondary)
-            Text("You pay only for Claude API usage: roughly $0.0002 per dictation with Haiku. Speech recognition runs on-device for free.")
+            Text("You pay only for Claude API usage: roughly $0.002 per cleaned dictation with Sonnet, or $0.0001 with Haiku. Speech recognition runs on-device for free.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }

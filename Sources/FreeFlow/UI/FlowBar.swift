@@ -257,7 +257,7 @@ struct FlowBarView: View {
             bar { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(.green).frame(width: 36, height: 14) }
                 .transition(.scale(scale: 0.6).combined(with: .opacity))
         } else {
-            switch controller.state {
+            switch controller.state {   // stays idle for the first 0.2 s, so Fn+F-key never shows
             case .idle:
                 if meeting.isRecording {
                     recordingMeetingBar.transition(.scale(scale: 0.85).combined(with: .opacity))

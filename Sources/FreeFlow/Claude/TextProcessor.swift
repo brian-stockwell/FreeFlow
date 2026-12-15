@@ -9,8 +9,23 @@ enum TextProcessor {
     }
 
     /// Applies snippet expansions and dictionary replacements. Case-insensitive, whole-word, longest phrase first.
+    /// Product names the recognizer reliably mishears, fixed even in raw mode. Only two-word phrases that can't be
+    /// everyday English ("the cat clawed" stays; Claude's cleanup handles a lone "claw" from context).
+    private static let knownMishearings: [(String, String)] = [
+        ("clawed code", "Claude Code"), ("claw code", "Claude Code"), ("clod code", "Claude Code"),
+        ("clawed design", "Claude Design"), ("claw design", "Claude Design"), ("clod design", "Claude Design"),
+        ("clawed app", "Claude app"), ("claw app", "Claude app"),
+    ]
+
     static func applyDictionary(_ input: String, entries: [DictionaryEntry]) -> Result {
         var text = input
+        for (heard, meant) in knownMishearings {
+            let pattern = "(?<![\\p{L}\\p{N}])" + NSRegularExpression.escapedPattern(for: heard) + "(?![\\p{L}\\p{N}])"
+            if let re = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) {
+                text = re.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text),
+                                                   withTemplate: NSRegularExpression.escapedTemplate(for: meant))
+            }
+        }
         var count = 0
         let candidates = entries
             .filter { !$0.isDeleted && $0.phrase.count >= 2 }
@@ -91,6 +106,53 @@ enum TextProcessor {
         // All-caps acronyms and CamelCase count as proper nouns.
         if w.count > 1 && w == w.uppercased() { return true }
         return true
+    }
+
+    /// Wispr never adds an em dash on its own, only when the speaker says "em dash". Any other em dash in Claude's output
+    /// becomes an en dash between two words or numbers written without spaces ("Monday–Friday", "9–5"), a "- " bullet
+    /// at a line start, nothing before punctuation, and a comma elsewhere. Hyphens and en dashes are left alone.
+    static func removeUnrequestedEmDashes(_ text: String, transcript: String) -> String {
+        guard text.contains("—"),
+              transcript.range(of: "\\b(em|m)[ -]?dash(es)?\\b", options: [.regularExpression, .caseInsensitive]) == nil else { return text }
+        var t = text
+        for (pattern, template) in [("(?<=[\\p{L}\\p{N}])—(?=[\\p{L}\\p{N}])", "–"), ("(?m)^[ \\t]*—[ \\t]*", "- "),
+                                    ("[ \\t]*—[ \\t]*(?=[.!?,;:)\\n]|$)", ""), ("[ \\t]*—[ \\t]*", ", "), (",[ \\t]*,", ",")] {
+            t = t.replacingOccurrences(of: pattern, with: template, options: .regularExpression)
+        }
+        return t
+    }
+
+    private static let assistantOpeners = ["i'm not able", "i can't", "i'm sorry", "i apologize", "here's the", "here's your",
+                                           "sure", "certainly", "it looks like", "this appears"]
+    /// Words about the dictation itself ("Since the speaker gave no lead-in…", "so I'll format it as a list"), never part
+    /// of what the user said.
+    private static let metaWords = ["the speaker", "the transcript", "as an ai", "i'll format", "i will format",
+                                    "format it as", "formatted as", "an ai prompt", "the dictation", "cleaned text",
+                                    "cleaned output", "i need to correct that"]
+
+    /// Lowercase, straight apostrophes, and one spelling per contraction, so "I cannot" and "I can't" compare equal.
+    private static func normalizedForReplyCheck(_ s: String) -> String {
+        var t = " " + s.lowercased().replacingOccurrences(of: "’", with: "'") + " "
+        for (long, short) in [("cannot", "can't"), ("can not", "can't"), ("i am", "i'm"), ("here is", "here's"), ("it is", "it's")] {
+            t = t.replacingOccurrences(of: "\\b\(long)\\b", with: short, options: .regularExpression)
+        }
+        return t.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// True when a cleanup result reads like a chat reply (a preamble or refusal) rather than the user's words: it opens
+    /// with an assistant phrase that the raw transcript doesn't have near its start (after fillers like "okay so").
+    static func looksLikeAssistantReply(_ output: String, transcript: String) -> Bool {
+        let out = normalizedForReplyCheck(output)
+        // Claude drops fillers, so "I'm uh sorry" must still match an output that says "I'm sorry".
+        let said = normalizedForReplyCheck(transcript)
+            .replacingOccurrences(of: "\\b(?:um+|uh+|uhm|erm?|hmm+|mm+)\\b[,.]?\\s*", with: "", options: .regularExpression)
+            .replacingOccurrences(of: "^(?:(?:so|okay|ok|yeah|well|oh)\\b[\\s,.!]*)+", with: "", options: .regularExpression)
+        let saidStart = String(said.prefix(60))
+        for p in assistantOpeners where out.hasPrefix(p) && !saidStart.contains(p) {
+            if let next = out.dropFirst(p.count).first, next.isLetter { continue }
+            return true
+        }
+        return metaWords.contains { out.contains($0) && !said.contains($0) }
     }
 
     static func wordCount(_ s: String) -> Int {

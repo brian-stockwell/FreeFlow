@@ -184,7 +184,7 @@ struct HomeView: View {
         VStack(spacing: 10) {
             Image(systemName: "waveform").font(.system(size: 36)).foregroundStyle(.secondary)
             Text("No dictations yet").font(.title3.weight(.semibold))
-            Text("Hold Fn and talk. Hold Fn+Ctrl for cleanup.")
+            Text("Hold Fn and talk. Hold Fn+Ctrl for the raw transcript.")
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity).padding(.top, 60)
@@ -248,7 +248,8 @@ struct HomeRow: View {
         guard let f = entry.formattedText else { return false }
         return f != entry.asrText
     }
-    private var rawFallback: Bool { entry.mode == .clean && entry.status == .rawTranscript }
+    /// Cleanup level None pastes the transcript on purpose (no error message), so only a real failure gets the badge.
+    private var rawFallback: Bool { entry.mode == .clean && entry.status == .rawTranscript && entry.errorMessage != nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -262,6 +263,10 @@ struct HomeRow: View {
                 if rawFallback {
                     Text("raw fallback").font(.caption2).foregroundStyle(.red)
                         .help(entry.errorMessage ?? "Cleanup failed; the raw transcript was pasted.")
+                }
+                if entry.status == .localCleaned {
+                    Text("on-device cleanup").font(.caption2).foregroundStyle(.orange)
+                        .help(entry.errorMessage ?? "Claude didn't answer in time; FreeFlow cleaned this up on your Mac.")
                 }
                 Spacer()
                 if hovering || isPlaying { actions }
@@ -316,6 +321,7 @@ struct HomeRow: View {
 
     private var modeBadge: some View {
         let (label, color): (String, Color) = {
+            if entry.status == .dismissed { return ("DISMISSED", .gray) }
             switch entry.mode {
             case .raw: return ("RAW", .gray)
             case .clean: return ("CLEAN", .blue)

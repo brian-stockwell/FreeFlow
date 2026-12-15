@@ -23,6 +23,7 @@ final class MeetingRecorder {
     private(set) var liveSystemText = ""
     private(set) var lastError: String?
     private(set) var summarizingMeetingID: String?
+    private(set) var exportingMeetingID: String?
 
     private var micRecorder = AudioRecorder()
     private let systemTap = SystemAudioTap()
@@ -35,6 +36,7 @@ final class MeetingRecorder {
     private var lastMicSegmentCount = 0
     private var lastSystemSegmentCount = 0
     private var flushTimer: Timer?
+    private var retentionTimer: Timer?
 
     private init() {}
 
@@ -130,7 +132,10 @@ final class MeetingRecorder {
         FlowBarController.shared.show()
     }
 
-    func stop() {
+    /// `quitting`: the app is about to exit. The row is ended (status .processing, which the next launch summarizes)
+    /// and both WAVs are closed before this returns; closing the tap waits at most 2 s so a stalled Core Audio
+    /// can't hang quit (the next launch repairs an unclosed WAV).
+    func stop(quitting: Bool = false) {
         guard isRecording, let meetingID = currentMeetingID else { return }
         isRecording = false
         HotkeyManager.shared.isRecordingMeeting = false
@@ -140,7 +145,20 @@ final class MeetingRecorder {
         let duration = startedAt.map { Date().timeIntervalSince($0) } ?? 0
         micRecorder.stop()
         let tap = systemTap
-        systemTapQueue.async { tap.stop() }
+        let tapStopped = DispatchSemaphore(value: 0)
+        systemTapQueue.async { tap.stop(); tapStopped.signal() }
+        if quitting {
+            persistSegments()
+            endRow(meetingID, duration: duration)
+            currentMeetingID = nil
+            micRecorder.closeFile()
+            if tapStopped.wait(timeout: .now() + 2) == .timedOut {
+                Log.write("meeting quit: system tap didn't stop within 2 s; system.wav is repaired at next launch")
+            }
+            Log.write("meeting quit: \(meetingID) ended, summary and export at next launch")
+            Log.flush()
+            return
+        }
         let mic = micSession, sys = systemSession
         micSession = nil; systemSession = nil
         Sounds.play(.stop)
@@ -152,19 +170,18 @@ final class MeetingRecorder {
             // Await directly: pullSegments() bails once the sessions are cleared and would race persistSegments().
             if let mic, let sys { await self.refreshSegments(mic: mic, sys: sys) }
             self.persistSegments()
-            try? Database.shared.write { db in
-                if var m = try Meeting.fetchOne(db, key: meetingID) {
-                    m.endedAt = Date()
-                    m.durationMs = Int(duration * 1000)
-                    m.status = .processing
-                    // The transcript is saved, so the audio has done its job.
-                    Self.deleteAudio(&m)
-                    try m.update(db)
-                }
-            }
+            self.endRow(meetingID, duration: duration)
             self.currentMeetingID = nil
-            await self.summarize(meetingID: meetingID)
+            await self.runSummary(meetingID)
+            // The folder is named after the summary's title; the WAVs go only once audio.m4a is safe.
+            await self.exportAudio(meetingID)
+            self.writeTranscriptFile(meetingID, create: true)
         }
+    }
+
+    /// Ends the row; `.processing` means "needs its summary" (the next launch picks it up if the app quits first).
+    private func endRow(_ id: String, duration: TimeInterval) {
+        Meeting.modify(id) { $0.endedAt = Date(); $0.durationMs = Int(duration * 1000); $0.status = .processing }
     }
 
     /// Lone Control tap while recording: Meeting ↔ Lecture.
@@ -174,12 +191,9 @@ final class MeetingRecorder {
         guard isRecording, let id = currentMeetingID, k != kind else { return }
         let old = kind
         kind = k
-        try? Database.shared.write { db in
-            if var m = try Meeting.fetchOne(db, key: id) {
-                m.kind = k
-                if m.title == Self.defaultTitle(old, m.createdAt) { m.title = Self.defaultTitle(k, m.createdAt) }
-                try m.update(db)
-            }
+        Meeting.modify(id) { m in
+            m.kind = k
+            if m.title == Self.defaultTitle(old, m.createdAt) { m.title = Self.defaultTitle(k, m.createdAt) }
         }
         Sounds.play(.modeSwitch)
         FlowBarController.shared.flash(message: "\(k.label) mode")
@@ -239,13 +253,17 @@ final class MeetingRecorder {
 
     // MARK: - Summary
 
+    /// Regenerate / Retry: a new summary, then transcript.md rewritten.
     func summarize(meetingID: String) async {
+        await runSummary(meetingID)
+        writeTranscriptFile(meetingID)
+    }
+
+    private func runSummary(_ meetingID: String) async {
         summarizingMeetingID = meetingID
         defer { summarizingMeetingID = nil }
-        guard var meeting = try? Database.shared.read({ db in try Meeting.fetchOne(db, key: meetingID) }) ?? nil else { return }
-        let stored = (try? Database.shared.read { db in
-            try MeetingSegment.filter(Column("meetingId") == meetingID).order(Column("startMs")).fetchAll(db)
-        }) ?? []
+        guard let meeting = meeting(meetingID) else { return }
+        let stored = self.segments(meetingID)
         // Meetings recorded before echo filtering (or via Regenerate) still hold the duplicated lines; clean them up.
         let segments = Self.removingEcho(stored)
         if segments.count < stored.count {
@@ -255,9 +273,7 @@ final class MeetingRecorder {
             }
         }
         guard !segments.isEmpty else {
-            meeting.status = .done
-            meeting.summary = "_No speech was captured in this meeting._"
-            try? Database.shared.write { db in try meeting.update(db) }
+            Meeting.modify(meetingID) { $0.status = .done; $0.summary = "_No speech was captured in this meeting._" }
             return
         }
         let transcript = Self.transcriptText(segments, kind: meeting.kind)
@@ -273,12 +289,13 @@ final class MeetingRecorder {
                                        jsonSchema: Prompts.summarySchema, timeout: 180)
         do {
             let resp = try await ClaudeClient.shared.send(req, feature: "summary")
+            var title: String?, summary: String?, participants: String?
             if let data = resp.text.data(using: .utf8),
                let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-                if let t = obj["title"] as? String, !t.isEmpty { meeting.title = t }
-                meeting.summary = obj["summary_markdown"] as? String
-                let participants = obj["participants"] as? [String] ?? []
-                meeting.participants = participants.isEmpty ? nil : participants.joined(separator: ", ")
+                if let t = obj["title"] as? String, !t.isEmpty { title = t }
+                summary = obj["summary_markdown"] as? String
+                let names = obj["participants"] as? [String] ?? []
+                participants = names.isEmpty ? nil : names.joined(separator: ", ")
                 let items = obj["action_items"] as? [String] ?? []
                 try? Database.shared.write { db in
                     try Todo.filter(Column("meetingId") == meetingID).deleteAll(db)
@@ -287,34 +304,36 @@ final class MeetingRecorder {
                     }
                 }
             } else {
-                meeting.summary = resp.text
+                summary = resp.text
             }
-            meeting.model = model
-            meeting.inputTokens = resp.usage.inputTokens
-            meeting.outputTokens = resp.usage.outputTokens
-            meeting.status = .done
-            Notifier.notify("Meeting summary ready", meeting.title)
+            // modify re-reads the row: exportPath, kind or notes may have changed during the Claude call.
+            let saved = Meeting.modify(meetingID) { m in
+                if let title { m.title = title }
+                m.summary = summary
+                m.participants = participants
+                m.model = model
+                m.inputTokens = resp.usage.inputTokens
+                m.outputTokens = resp.usage.outputTokens
+                m.status = .done
+            }
+            Notifier.notify("Meeting summary ready", saved?.title ?? meeting.title)
         } catch {
-            meeting.status = .failed
-            meeting.errorMessage = error.localizedDescription
+            Meeting.modify(meetingID) { $0.status = .failed; $0.errorMessage = error.localizedDescription }
             Notifier.notify("Summary failed", error.localizedDescription)
         }
-        try? Database.shared.write { db in try meeting.update(db) }
     }
 
     /// Ask a question about a meeting (cheap: Haiku).
     func ask(meetingID: String, question: String) async throws -> String {
-        guard let meeting = try Database.shared.read({ db in try Meeting.fetchOne(db, key: meetingID) }) else { return "" }
-        let segments = try Database.shared.read { db in
-            try MeetingSegment.filter(Column("meetingId") == meetingID).order(Column("startMs")).fetchAll(db)
-        }
+        guard let meeting = meeting(meetingID) else { return "" }
+        let segments = self.segments(meetingID)
         let user = "<summary>\n\(meeting.summary ?? "")\n</summary>\n<transcript>\n\(Self.transcriptText(segments, kind: meeting.kind))\n</transcript>\n\n<question>\(question)</question>"
-        let req = ClaudeClient.Request(model: Settings.shared.cleanupModel, system: Prompts.askMeetingSystem(meeting.kind),
+        let req = ClaudeClient.Request(model: Settings.shared.commandModel, system: Prompts.askMeetingSystem(meeting.kind),
                                        userContent: user, maxTokens: 2048, effort: "low", disableThinking: true, timeout: 60)
         return try await ClaudeClient.shared.send(req, feature: "ask").text
     }
 
-    static func transcriptText(_ segments: [MeetingSegment], kind: MeetingKind) -> String {
+    nonisolated static func transcriptText(_ segments: [MeetingSegment], kind: MeetingKind) -> String {
         segments.map { s in
             let t = s.startMs / 1000
             let stamp = String(format: "%02d:%02d", t / 60, t % 60)
@@ -325,7 +344,7 @@ final class MeetingRecorder {
     // MARK: - Helpers
 
     private func contextualStrings() -> [String] {
-        var c = Database.shared.activeDictionary().filter { !$0.isSnippet }.map { $0.replacement ?? $0.phrase }
+        var c = SpeechSession.builtInHints + Database.shared.activeDictionary().filter { !$0.isSnippet }.map { $0.replacement ?? $0.phrase }
         c.append(contentsOf: [Settings.shared.userFirstName, Settings.shared.userLastName].filter { !$0.isEmpty })
         return c
     }
@@ -349,14 +368,144 @@ final class MeetingRecorder {
         kind.label + " " + date.formatted(date: .abbreviated, time: .shortened)
     }
 
-    /// Audio is only kept until the transcript is saved. Clears what's left from older builds or a crash mid-recording.
+    // MARK: - Export folder (~/Documents/FreeFlow Meetings)
+
+    private func meeting(_ id: String) -> Meeting? {
+        (try? Database.shared.read { db in try Meeting.fetchOne(db, key: id) }) ?? nil
+    }
+
+    private func segments(_ id: String) -> [MeetingSegment] {
+        (try? Database.shared.read { db in try MeetingSegment.of(id).fetchAll(db) }) ?? []
+    }
+
+    /// Deletes the meeting's working WAVs and clears their paths.
+    private func clearAudio(_ id: String) {
+        Meeting.modify(id) { Self.deleteAudio(&$0) }
+    }
+
+    /// The meeting's export folder. With `create` a missing one is made (again at its old path if it went missing,
+    /// else a fresh one) and its path stored; without it only an existing folder is returned.
+    private func exportFolder(_ m: Meeting, create: Bool) -> URL? {
+        if let p = m.exportPath, FileManager.default.fileExists(atPath: p) { return URL(fileURLWithPath: p, isDirectory: true) }
+        guard create else { return nil }
+        let folder: URL
+        do {
+            folder = try MeetingExport.usableFolder(stored: m.exportPath, root: MeetingExport.rootDirectory,
+                                                    date: m.createdAt, title: m.title)
+        } catch {
+            return exportFailed(m, "Couldn't create the meeting folder: \(error.localizedDescription)")
+        }
+        if folder.path != m.exportPath { Meeting.modify(m.id) { $0.exportPath = folder.path } }
+        Log.write("meeting export: folder \(folder.path)")
+        return folder
+    }
+
+    /// Writes transcript.md, once per event: after a recording's summary and audio, after Regenerate, on a
+    /// Meeting/Lecture switch, and from the folder button. `create` as in `exportFolder`. Returns the folder.
+    @discardableResult
+    func writeTranscriptFile(_ meetingID: String, create: Bool = false) -> URL? {
+        guard meetingID != currentMeetingID, let m = meeting(meetingID),
+              let folder = exportFolder(m, create: create) else { return nil }
+        let todos = (try? Database.shared.read { db in try Todo.filter(Column("meetingId") == meetingID).fetchAll(db) }) ?? []
+        do {
+            try MeetingExport.markdown(meeting: m, segments: segments(meetingID), todos: todos)
+                .write(to: folder.appendingPathComponent(MeetingExport.transcriptName), atomically: true, encoding: .utf8)
+        } catch {
+            return exportFailed(m, "Couldn't write transcript.md: \(error.localizedDescription)")
+        }
+        return folder
+    }
+
+    /// Mixes the meeting's WAVs into audio.m4a in its export folder, off the main actor, then deletes the WAVs.
+    /// On failure the WAVs stay (and their paths stay on the row), so the next launch tries again.
+    func exportAudio(_ meetingID: String) async {
+        guard let m = meeting(meetingID), m.micAudioPath != nil || m.systemAudioPath != nil,
+              // A missing folder (never made, renamed, moved, deleted) is made again; if that fails the WAVs stay.
+              let folder = exportFolder(m, create: true) else { return }
+        exportingMeetingID = meetingID
+        defer { exportingMeetingID = nil }
+        // The tap closes system.wav on its own queue; wait for that before reading it.
+        let tapQueue = systemTapQueue
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in tapQueue.async { c.resume() } }
+        let mic = m.micAudioPath.map { URL(fileURLWithPath: $0) }
+        let sys = m.systemAudioPath.map { URL(fileURLWithPath: $0) }
+        let t0 = Date()
+        let outcome = await Task.detached(priority: .utility) {
+            MeetingExport.saveAudio(mic: mic, system: sys, folder: folder)
+        }.value
+        Log.write("meeting export: audio \(outcome) in \(String(format: "%.1f", Date().timeIntervalSince(t0)))s")
+        if case .failed(let reason) = outcome {
+            exportFailed(m, "Couldn't save the meeting audio: \(reason). The recording is kept and FreeFlow tries again at next launch.")
+            return
+        }
+        clearAudio(meetingID)
+    }
+
+    /// One notification per meeting: a later failure for the same meeting replaces the earlier one.
+    @discardableResult
+    private func exportFailed(_ m: Meeting, _ message: String) -> URL? {
+        Log.write("meeting export: \(m.id): \(message)")
+        lastError = message
+        Notifier.notify("Meeting not saved to Documents", message, identifier: "meeting-export-\(m.id)")
+        return nil
+    }
+
+    /// At launch: finishes what a quit or crash cut short. A meeting still marked recording (crash) is ended at the
+    /// longer of its WAVs and its last segment; any meeting with WAVs gets its folder and audio.m4a before the WAVs
+    /// go; a meeting that never got its summary gets it now (or a "no API key" note); then transcript.md is written.
+    /// Then applies "Keep meeting audio", now and once a day.
     func deleteLeftoverAudio() {
-        let leftovers = (try? Database.shared.read { db in
-            try Meeting.filter(Column("micAudioPath") != nil || Column("systemAudioPath") != nil).fetchAll(db)
+        let rows = (try? Database.shared.read { db in try MeetingExport.unfinishedMeetings(db) }) ?? []
+        Task {
+            for var m in rows where m.id != currentMeetingID {
+                let needsSummary = m.status == .recording || m.status == .processing
+                if m.status == .recording {
+                    let lastEnd = segments(m.id).map(\.endMs).max() ?? 0
+                    MeetingExport.finishCutOff(&m, lastSegmentEndMs: lastEnd)
+                    let ended = m
+                    Meeting.modify(m.id) { $0.endedAt = ended.endedAt; $0.durationMs = ended.durationMs; $0.status = ended.status }
+                    Log.write("meeting \(m.id) was cut off; ended at \(m.durationMs / 1000) s")
+                }
+                let hasAudio = [m.micAudioPath, m.systemAudioPath].contains { $0.map(FileManager.default.fileExists) ?? false }
+                if hasAudio {
+                    await exportAudio(m.id)
+                } else if m.micAudioPath != nil || m.systemAudioPath != nil {
+                    clearAudio(m.id)          // stale paths only: nothing to save
+                }
+                if needsSummary {
+                    if Settings.shared.apiKey.isEmpty {
+                        Meeting.modify(m.id) {
+                            $0.status = .failed
+                            $0.errorMessage = "No Anthropic API key. Add one in Settings, then click Regenerate."
+                        }
+                    } else {
+                        await runSummary(m.id)
+                    }
+                }
+                if hasAudio || needsSummary { writeTranscriptFile(m.id, create: hasAudio || m.exportPath != nil) }
+            }
+            pruneExportedAudio()
+        }
+        retentionTimer?.invalidate()
+        retentionTimer = Timer.scheduledTimer(withTimeInterval: 86_400, repeats: true) { _ in
+            Task { @MainActor in MeetingRecorder.shared.pruneExportedAudio() }
+        }
+        retentionTimer?.tolerance = 3_600
+    }
+
+    /// "Keep meeting audio": deletes only audio.m4a, only in folders recorded on Meeting rows. Forever deletes nothing.
+    func pruneExportedAudio() {
+        let keep = Settings.shared.meetingAudioKeepDays
+        guard keep > 0 else { return }
+        let cutoff = Date().addingTimeInterval(-Double(keep) * 86_400)
+        let rows = (try? Database.shared.read { db in
+            try Row.fetchAll(db, Meeting.select(Column("createdAt"), Column("exportPath"))
+                .filter(Column("exportPath") != nil && Column("createdAt") < cutoff))
         }) ?? []
-        for var m in leftovers where m.id != currentMeetingID {
-            Self.deleteAudio(&m)
-            try? Database.shared.write { db in try m.update(db) }
+        let expired = MeetingExport.expiredAudio(rows.map { ($0["createdAt"], $0["exportPath"]) }, keepDays: keep)
+        for url in expired {
+            do { try FileManager.default.removeItem(at: url); Log.write("meeting audio retention: removed \(url.path)") }
+            catch { Log.write("meeting audio retention: \(url.path): \(error.localizedDescription)") }
         }
     }
 
